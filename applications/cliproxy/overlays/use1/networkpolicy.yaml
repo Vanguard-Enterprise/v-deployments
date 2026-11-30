@@ -1,0 +1,53 @@
+# Default-deny (ingress AND egress) for the cliproxy namespace plus every allow it
+# needs. Same shape as applications/n8n/overlays/use1/networkpolicy.yaml.
+#   Watch: hubble observe --verdict DROPPED --namespace cliproxy --follow
+#
+# Ingress: kubelet probes and the internal Traefik on :8317.
+# Egress: DNS and the public internet on 443 (provider APIs, OAuth token
+# endpoints, the management panel download from GitHub). Private ranges are
+# excluded so the proxy cannot reach internal services.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: cliproxy-netpol
+spec:
+  description: "Default-deny both directions for cliproxy with its allow set."
+  endpointSelector: {}
+  enableDefaultDeny:
+    ingress: true
+    egress: true
+  ingress:
+    - fromEntities:
+        - host
+        - remote-node
+    # Matches both Traefik pods; only the internal one has a route to it.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: traefik
+            app.kubernetes.io/name: traefik
+      toPorts:
+        - ports:
+            - port: "8317"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 100.64.0.0/10
+            - 169.254.0.0/16
+            - 127.0.0.0/8
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

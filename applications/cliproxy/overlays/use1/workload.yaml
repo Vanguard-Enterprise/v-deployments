@@ -1,0 +1,156 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cliproxy-data
+  annotations:
+    # Holds every provider login. Never let Argo CD delete it.
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cliproxy
+spec:
+  # One replica: logins, config and token refreshes live on one RWO volume.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: cliproxy
+  template:
+    metadata:
+      labels:
+        app: cliproxy
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Seed the writable config on the PVC on first start only.
+        - name: seed-config
+          image: docker.io/eceasy/cli-proxy-api:v8.1.8
+          command:
+            - sh
+            - -eu
+            - -c
+            - |
+              mkdir -p /data/auths
+              if [ ! -f /data/config.yaml ]; then
+                case "$CLIENT_API_KEY" in
+                  ""|*[!A-Za-z0-9_-]*) echo "CLIENT_API_KEY must be non-empty [A-Za-z0-9_-]" >&2; exit 1 ;;
+                esac
+                umask 077
+                sed "s/__CLIENT_API_KEY__/$CLIENT_API_KEY/" /seed/config.yaml > /data/config.yaml
+                echo "seeded /data/config.yaml"
+              fi
+          env:
+            - name: CLIENT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cliproxy
+                  key: CLIENT_API_KEY
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: seed
+              mountPath: /seed
+              readOnly: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+      containers:
+        - name: cliproxy
+          image: docker.io/eceasy/cli-proxy-api:v8.1.8
+          command: ["/CLIProxyAPI/CLIProxyAPI", "-config", "/data/config.yaml"]
+          workingDir: /data
+          ports:
+            - name: http
+              containerPort: 8317
+          env:
+            - name: HOME
+              value: /data
+            # Panel assets, logs and other runtime files go under /data.
+            - name: WRITABLE_PATH
+              value: /data
+            - name: TZ
+              value: America/New_York
+            - name: MANAGEMENT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cliproxy
+                  key: MANAGEMENT_PASSWORD
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 512Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: cliproxy-data
+        - name: seed
+          configMap:
+            name: cliproxy-seed
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cliproxy
+spec:
+  selector:
+    app: cliproxy
+  ports:
+    - name: http
+      port: 8317
+      targetPort: http

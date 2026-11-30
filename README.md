@@ -19,6 +19,7 @@ Documentation lives in the [wiki](https://github.com/Vanguard-Enterprise/v-deplo
 | argocd-image-updater | ![argocd-image-updater](https://argocd.vngenterprise.com/api/badge?name=argocd-image-updater) |
 | argocd-metrics | ![argocd-metrics](https://argocd.vngenterprise.com/api/badge?name=argocd-metrics) |
 | cert-manager | ![cert-manager](https://argocd.vngenterprise.com/api/badge?name=cert-manager) |
+| cliproxy | ![cliproxy](https://argocd.vngenterprise.com/api/badge?name=cliproxy) |
 | cloudflare-ddns | ![cloudflare-ddns](https://argocd.vngenterprise.com/api/badge?name=cloudflare-ddns) |
 | cloudnative-postgres-operator | ![cloudnative-postgres-operator](https://argocd.vngenterprise.com/api/badge?name=cloudnative-postgres-operator) |
 | cluster-rbac | ![cluster-rbac](https://argocd.vngenterprise.com/api/badge?name=cluster-rbac) |

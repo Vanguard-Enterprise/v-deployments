@@ -44,3 +44,6 @@ path "kv/data/smtp-relay/*" {
 path "kv/data/n8n/*" {
   capabilities = ["read"]
 }
+path "kv/data/cliproxy/*" {
+  capabilities = ["read"]
+}

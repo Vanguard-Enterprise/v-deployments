@@ -1,0 +1,132 @@
+# telemetry.vngenterprise.com: the push endpoint for machines outside the
+# cluster (the workstations in Vanguard-Enterprise/home, infra/workstation).
+# Their Alloy sends node metrics and journal logs here over 443, which the
+# Workstations VLAN may already reach; Traefik forwards to Mimir and Loki on
+# obs-01, whose firewall admits only the Talos node addresses.
+#
+# Only the two push paths are routed, so a client can write but never query.
+# Basic auth guards them, and Traefik sets the tenant header itself so a client
+# cannot pick another tenant. The login is in OpenBao
+# kv/agent-skills/telemetry, which `home login` also pulls onto each machine.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mimir-push
+  namespace: grafana
+spec:
+  type: ExternalName
+  externalName: 10.1.50.51
+  ports:
+    - name: http
+      port: 8080
+      protocol: TCP
+      targetPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: loki-push
+  namespace: grafana
+spec:
+  type: ExternalName
+  externalName: 10.1.50.51
+  ports:
+    - name: http
+      port: 3100
+      protocol: TCP
+      targetPort: 3100
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: telemetry-push-auth
+  namespace: grafana
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: vault-backend
+    kind: ClusterSecretStore
+  target:
+    name: telemetry-push-auth
+    creationPolicy: Owner
+    template:
+      engineVersion: v2
+      # Traefik reads username and password from this type and hashes the
+      # password itself.
+      type: kubernetes.io/basic-auth
+      data:
+        username: "{{ .username }}"
+        password: "{{ .password }}"
+  data:
+    - secretKey: username
+      remoteRef:
+        key: agent-skills/telemetry
+        property: TELEMETRY_PUSH_USER
+    - secretKey: password
+      remoteRef:
+        key: agent-skills/telemetry
+        property: TELEMETRY_PUSH_PASSWORD
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: telemetry-auth
+  namespace: grafana
+spec:
+  basicAuth:
+    secret: telemetry-push-auth
+    removeHeader: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: telemetry-tenant-metrics
+  namespace: grafana
+spec:
+  headers:
+    customRequestHeaders:
+      X-Scope-OrgID: metrics
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: telemetry-tenant-logs
+  namespace: grafana
+spec:
+  headers:
+    customRequestHeaders:
+      X-Scope-OrgID: logs
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: telemetry
+  namespace: grafana
+  annotations:
+    kubernetes.io/ingress.class: traefik-internal
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`telemetry.vngenterprise.com`) && Path(`/api/v1/push`)
+      kind: Rule
+      middlewares:
+        - name: telemetry-auth
+        - name: telemetry-tenant-metrics
+      services:
+        - name: mimir-push
+          port: 8080
+    - match: Host(`telemetry.vngenterprise.com`) && Path(`/loki/api/v1/push`)
+      kind: Rule
+      middlewares:
+        - name: telemetry-auth
+        - name: telemetry-tenant-logs
+      services:
+        - name: loki-push
+          port: 3100
+  tls:
+    store:
+      name: default
+      namespace: traefik

@@ -1,6 +1,12 @@
 # Internal Traefik only. NetBird DNS points cliproxy.vngenterprise.com at it, so
 # only LAN and NetBird clients reach the proxy. There is deliberately no
 # external IngressRoute: anyone who reaches it can spend the logged-in accounts.
+#
+# Management API requests are split by whether they carry a key:
+#   with Authorization or X-Management-Key  straight to the proxy, which checks
+#                                           the key (T3 Code, scripts, key login)
+#   without a key, and /oauth2/*            oauth2-proxy (Pocket ID session)
+# Everything else (/v1 API, the dashboard page itself) goes straight to the proxy.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -10,7 +16,25 @@ metadata:
 spec:
   entryPoints: [websecure]
   routes:
+    - match: >-
+        Host(`cliproxy.vngenterprise.com`) &&
+        (PathPrefix(`/v0/management`) || PathPrefix(`/v8/management`)) &&
+        (HeaderRegexp(`Authorization`, `.+`) || HeaderRegexp(`X-Management-Key`, `.+`))
+      priority: 300
+      kind: Rule
+      services:
+        - name: cliproxy
+          port: 8317
+    - match: >-
+        Host(`cliproxy.vngenterprise.com`) &&
+        (PathPrefix(`/v0/management`) || PathPrefix(`/v8/management`) || PathPrefix(`/oauth2/`))
+      priority: 200
+      kind: Rule
+      services:
+        - name: cliproxy-oauth2-proxy
+          port: 4180
     - match: Host(`cliproxy.vngenterprise.com`)
+      priority: 100
       kind: Rule
       services:
         - name: cliproxy

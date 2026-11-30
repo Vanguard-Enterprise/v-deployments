@@ -1,0 +1,108 @@
+# Pocket ID sign-in for the dashboard. Traefik sends management API requests
+# that carry no key (the dashboard after a Pocket ID sign-in) and /oauth2/* here.
+# oauth2-proxy signs the user in with Pocket ID (authorization code + PKCE S256,
+# group cliproxy_admins), then forwards to the proxy with X-Management-Key added.
+# Requests that already carry a key skip this and go straight to the proxy.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cliproxy-oauth2-proxy
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cliproxy-oauth2-proxy
+  template:
+    metadata:
+      labels:
+        app: cliproxy-oauth2-proxy
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+          args:
+            - --alpha-config=/etc/oauth2-proxy/config.yaml
+            - --email-domain=*
+            - --reverse-proxy=true
+            - --redirect-url=https://cliproxy.vngenterprise.com/oauth2/callback
+            - --whitelist-domain=cliproxy.vngenterprise.com
+            - --skip-provider-button=true
+            - --cookie-name=_cliproxy_oauth2
+            - --cookie-secure=true
+            - --cookie-samesite=lax
+            - --cookie-expire=12h
+            # The dashboard calls these with fetch: answer 401 so it can show the
+            # Pocket ID button instead of following a login redirect.
+            - --api-route=^/v0/management
+            - --api-route=^/v8/management
+          env:
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: cliproxy-oauth2-proxy
+                  key: OIDC_CLIENT_SECRET
+            - name: OAUTH2_PROXY_COOKIE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: cliproxy-oauth2-proxy
+                  key: OAUTH2_PROXY_COOKIE_SECRET
+            - name: MANAGEMENT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cliproxy-oauth2-proxy
+                  key: MANAGEMENT_PASSWORD
+          ports:
+            - name: http
+              containerPort: 4180
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: http
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/oauth2-proxy
+              readOnly: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+      volumes:
+        - name: config
+          configMap:
+            name: cliproxy-oauth2-proxy
+            items:
+              - key: oauth2-proxy-config.yaml
+                path: config.yaml
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cliproxy-oauth2-proxy
+spec:
+  selector:
+    app: cliproxy-oauth2-proxy
+  ports:
+    - name: http
+      port: 4180
+      targetPort: http

@@ -25,6 +25,7 @@ data:
     import json
     import os
     import sys
+    import time
     import urllib.error
     import urllib.parse
     import urllib.request
@@ -50,17 +51,27 @@ data:
         if payload is not None:
             body = json.dumps(payload).encode("utf-8")
             request_headers["Content-Type"] = "application/json"
-        request = urllib.request.Request(url, data=body, headers=request_headers, method=method)
-        try:
-            with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-                charset = response.headers.get_content_charset() or "utf-8"
-                raw = response.read().decode(charset)
-        except urllib.error.HTTPError as exc:
-            details = exc.read().decode("utf-8", errors="replace")
-            fail(f"HTTP {exc.code} for {method} {url}: {details}")
-        except urllib.error.URLError as exc:
-            fail(f"Request failed for {method} {url}: {exc}")
-        return json.loads(raw)
+        # Retry transient failures (DNS hiccups, timeouts, resets, 429 and 5xx)
+        # so a blip of a minute or two doesn't fail the whole job. Other HTTP
+        # errors, such as a revoked token, fail at once.
+        delays = [0, 10, 30, 60]
+        for attempt, delay in enumerate(delays, start=1):
+            if delay:
+                time.sleep(delay)
+            request = urllib.request.Request(url, data=body, headers=request_headers, method=method)
+            try:
+                with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+                    charset = response.headers.get_content_charset() or "utf-8"
+                    return json.loads(response.read().decode(charset))
+            except urllib.error.HTTPError as exc:
+                details = exc.read().decode("utf-8", errors="replace")
+                if exc.code != 429 and exc.code < 500:
+                    fail(f"HTTP {exc.code} for {method} {url}: {details}")
+                error = f"HTTP {exc.code}: {details}"
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+                error = str(exc)
+            print(f"Attempt {attempt}/{len(delays)} failed for {method} {url}: {error}", file=sys.stderr)
+        fail(f"Request failed for {method} {url} after {len(delays)} attempts: {error}")
 
 
     def cloudflare_request(method: str, path: str, payload=None, query=None):

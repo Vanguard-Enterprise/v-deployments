@@ -25,10 +25,14 @@ check_capacity
 pve test -s "$NETBIRD_KEY_FILE" || { echo "No NetBird setup key at $NODE:$NETBIRD_KEY_FILE." >&2; exit 1; }
 ensure_image
 
+# --balloon equal to --memory: the box never shrinks, but the balloon device
+# gives Proxmox real usage figures and hands freed guest pages back to the
+# host. With --balloon 0, Proxmox shows the box as full once its page cache
+# has touched every page.
 log "creating $NAME (VM $VMID) on $NODE: $CORES cores, $((MEMORY_MIB / 1024)) GiB"
 pve qm create "$VMID" --name "$NAME" --ostype l26 --machine q35 --bios ovmf \
   --efidisk0 "$STORAGE:1,efitype=4m,pre-enrolled-keys=0" \
-  --cpu host --cores "$CORES" --memory "$MEMORY_MIB" --balloon 0 \
+  --cpu host --cores "$CORES" --memory "$MEMORY_MIB" --balloon "$MEMORY_MIB" \
   --scsihw virtio-scsi-single \
   --scsi1 "$STORAGE:$HOME_DISK_GB,discard=on,iothread=1,ssd=1" \
   --ide2 "$STORAGE:cloudinit" \

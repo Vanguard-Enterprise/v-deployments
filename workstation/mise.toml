@@ -1,0 +1,20 @@
+# Tool versions for the workstation. setup.sh installs this file as the global
+# mise config (~/.config/mise/config.toml), so every shell, agent and user unit
+# gets the same versions. Bump a version here, then rerun setup.sh.
+[tools]
+node = "24.18.0"
+pnpm = "11.9.0"
+go = "1.26.10"
+uv = "0.11.24"
+gh = "2.97.0"
+kubectl = "1.36.2"
+helm = "4.2.2"
+kustomize = "5.8.1"
+talosctl = "1.14.5"
+argocd = "3.4.4"
+yq = "4.53.3"
+sccache = "0.17.0"
+"github:int128/kubelogin" = "latest"
+"github:openbao/openbao" = "2.5.5"
+"github:linkerd/linkerd2" = { version = "edge-26.7.2", bin = "linkerd" }
+"npm:@openai/codex" = "latest"

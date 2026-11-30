@@ -1,0 +1,11 @@
+[Unit]
+Description=T3 Code on the NetBird address (100.107.41.153)
+
+[Socket]
+ListenStream=100.107.41.153:3773
+# Bind even before the address exists (NetBird starts later, and the LAN
+# address only moves to this machine at cutover).
+FreeBind=true
+
+[Install]
+WantedBy=sockets.target

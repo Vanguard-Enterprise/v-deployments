@@ -1,0 +1,7 @@
+[Unit]
+Description=Forward T3 Code connections on the NetBird address to loopback
+Requires=t3-proxy-netbird.socket
+After=t3-proxy-netbird.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:3773

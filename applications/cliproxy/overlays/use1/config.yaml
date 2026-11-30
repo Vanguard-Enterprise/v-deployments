@@ -24,9 +24,11 @@ management:
   # Empty on purpose: the key comes from MANAGEMENT_PASSWORD.
   secret-key: ""
   disable-control-panel: false
-  # Download the panel once on first access instead of pulling new JavaScript
-  # from GitHub in the background.
-  disable-auto-update-panel: true
+  # The panel is our redesigned fork. The proxy downloads management.html from
+  # its latest GitHub release and checks the release asset digest. Auto-update is
+  # on because we control which releases that repository publishes.
+  disable-auto-update-panel: false
+  panel-github-repository: "https://github.com/Vanguard-Enterprise/cliproxy-dashboard"
 
 access:
   api-keys:
@@ -34,6 +36,8 @@ access:
 
 routing:
   strategy: "round-robin"
+  # Keep a thread on one account so its prompt cache is reused.
+  session-affinity: true
 
 oauth:
   auth-dir: "/data/auths"

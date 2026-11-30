@@ -1,25 +1,29 @@
 #!/usr/bin/env bash
-# Replace the workstation's OS disk with a fresh Ubuntu image, keeping the home
-# disk, the VMID, the MAC address and the IP. Docker images and volumes live
-# on the OS disk, so dev stacks start empty afterwards.
+# Replace a box's OS disk with a fresh Ubuntu image, keeping its home disk,
+# VMID, MAC address (so its DHCP address) and NetBird peer. Docker images and
+# volumes live on the OS disk, so dev stacks start empty afterwards.
 #
-#   VMID=1112 IP=10.1.11.30 ./rebuild-os.sh
+#   ./rebuild-os.sh walrus
 #
-# Run it from another machine, not from the workstation being rebuilt.
+# Run it from another machine, not from the box being rebuilt.
 set -euo pipefail
 # shellcheck source=SCRIPTDIR/lib.sh
 . "$(dirname "$0")/lib.sh"
 
-pve qm status "$VMID" >/dev/null || { echo "VM $VMID not found on $NODE" >&2; exit 1; }
+NAME=${1:?usage: rebuild-os.sh <name>}
+VMID=$(vmid_of "$NAME")
 home_vol=$(pve qm config "$VMID" | sed -n 's/^scsi1: \([^,]*\).*/\1/p')
-[[ -n "$home_vol" ]] || { echo "VM $VMID has no home disk on scsi1" >&2; exit 1; }
+[[ -n "$home_vol" ]] || { echo "$NAME has no home disk on scsi1" >&2; exit 1; }
+IP=$(wait_ip)
 
 log "saving the NetBird identity to the home disk"
 # The peer key lives in /var/lib/netbird on the OS disk. Keeping it keeps the
-# same NetBird peer and IP after the rebuild.
+# same NetBird peer and address after the rebuild.
 ws 'sudo tar -C /var/lib -czf /home/.netbird-state.tgz netbird && sudo chmod 600 /home/.netbird-state.tgz'
 
-log "stopping VM $VMID"
+log "stopping $NAME"
+# The node forces the stop after 180 s itself, so an SSH error stops this
+# script instead of turning into a forced stop.
 pve qm shutdown "$VMID" --timeout 180 --forceStop 1
 
 ensure_image
@@ -33,8 +37,9 @@ if [[ -n "$old_key" ]]; then
   pve qm disk unlink "$VMID" --idlist "$old_key" --force
 fi
 
-log "starting VM $VMID"
+log "starting $NAME"
 pve qm start "$VMID"
+IP=$(wait_ip)
 wait_ssh
 # Stop before anything else runs if the home disk did not survive.
 ws 'sudo test -f /home/.netbird-state.tgz' || {
@@ -46,4 +51,4 @@ run_setup
 log "restoring the NetBird identity"
 ws 'sudo tar -C /var/lib -xzf /home/.netbird-state.tgz && sudo systemctl restart netbird && sudo rm /home/.netbird-state.tgz'
 
-log "done: ssh $WS_USER@$IP"
+log "$NAME is rebuilt: ssh $WS_USER@$NAME.$NETBIRD_DOMAIN"

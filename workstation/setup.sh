@@ -57,7 +57,19 @@ apt install -y \
   dnsutils iputils-ping traceroute mtr-tiny tcpdump nmap whois \
   shellcheck vim-tiny nano less man-db bash-completion \
   qemu-guest-agent systemd-zram-generator unattended-upgrades \
-  restic >/dev/null
+  >/dev/null
+
+step "Headless browser libraries"
+# Agents drive headless Chrome (T3's browser, Playwright) without a desktop.
+# These are the libraries chrome-headless-shell links against, plus fonts so
+# pages render as they would for a person.
+apt install -y \
+  libnss3 libnspr4 libatk1.0-0t64 libatk-bridge2.0-0t64 libatspi2.0-0t64 \
+  libgbm1 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxext6 libxfixes3 \
+  libxrandr2 libxrender1 libxi6 libx11-6 libxcb1 libasound2t64 libcups2t64 \
+  libpango-1.0-0 libcairo2 \
+  fonts-liberation fonts-noto-core fonts-noto-color-emoji fonts-noto-cjk \
+  >/dev/null
 
 step "Docker"
 if [[ ! -f /etc/apt/sources.list.d/docker.sources ]]; then
@@ -156,10 +168,6 @@ done
 for f in "$files"/systemd-user/*; do
   put 0644 "$f" "$HOME/.config/systemd/user/$(basename "$f")"
 done
-dropins_changed=""
-for f in "$files"/systemd-user-dropins/*/*; do
-  dropins_changed+=$(put 0644 "$f" "$HOME/.config/systemd/user/${f#"$files"/systemd-user-dropins/}")
-done
 
 step "Agent skill sources"
 skills="$HOME/.local/share/claude-skill-sources"
@@ -174,43 +182,28 @@ done
 user_units=0
 if have_systemd && [[ -S "/run/user/$(id -u)/bus" ]]; then
   user_units=1
-  # The Fedora workstation ran these Node one-liner proxies; the sockets
-  # replace them. They arrive with the home directory at cutover.
-  for old in t3-lan-proxy.service t3-netbird-proxy.service; do
-    if [[ -f "$HOME/.config/systemd/user/$old" ]]; then
-      systemctl --user disable --now "$old" >/dev/null 2>&1 || true
-      rm -f "$HOME/.config/systemd/user/$old"
-      echo "removed $old"
-    fi
-  done
   # The user manager reads environment.d only when it starts.
   [[ -n "$env_changed" ]] && systemctl --user daemon-reexec
   systemctl --user daemon-reload
   systemctl --user enable --now \
     dev-disk-cleanup.timer dev-stack-idle-stop.timer claude-skill-sources.timer >/dev/null
-  if ! systemctl --user enable --now t3-proxy-lan.socket t3-proxy-netbird.socket >/dev/null; then
-    echo "A T3 proxy socket did not start. Something else holds port 3773, usually" >&2
-    echo "T3 itself bound to 0.0.0.0 without its loopback-host.conf drop-in. Run:" >&2
-    echo "  systemctl --user restart t3code.service" >&2
-    echo "  systemctl --user restart t3-proxy-lan.socket t3-proxy-netbird.socket" >&2
-    exit 1
-  fi
 fi
 
 step "T3 Code"
+# create-vm.sh copies and installs t3 from the machine that runs it.
 if [[ -x "$HOME/.local/bin/t3" ]]; then
   echo "t3 is installed ($("$HOME/.local/bin/t3" --version 2>/dev/null || echo unknown version))"
+  # Ubuntu blocks the user namespaces Chrome's sandbox needs; this installs
+  # the AppArmor profile that allows them for T3's browser. It needs root and
+  # the real binary (the launcher execs it). Safe to repeat.
+  t3_bin=$(sed -n "s/^exec '\\([^']*\\)'.*/\\1/p" "$HOME/.local/bin/t3")
+  quiet sudo "$t3_bin" browser setup
   if ((user_units)) && [[ -f "$HOME/.config/systemd/user/t3code.service" ]]; then
     systemctl --user daemon-reload
     systemctl --user enable --now t3code.service >/dev/null
-    # Not restarted here: this script may be running inside a T3 agent.
-    if [[ -n "$dropins_changed" ]] && systemctl --user is-active --quiet t3code.service; then
-      echo "T3's settings changed. Apply them with: systemctl --user restart t3code.service"
-    fi
   fi
 else
-  echo "t3 is not installed. It comes over with the home directory at cutover;"
-  echo "on a fresh machine see README.md."
+  echo "t3 is not installed: create-vm.sh copies it from the machine that runs it."
 fi
 
 step "Done"

@@ -1,9 +1,12 @@
 # Grafana runs off-cluster on obs-01 (10.1.50.51, pve1d), with its config in the
 # private repo Vanguard-Enterprise/observability. This app only keeps the
-# internal Traefik route for grafana.vngenterprise.com, pointed at the VM.
+# internal Traefik route for grafana.vngenterprise.com, pointed at the VM, and
+# telemetry.vngenterprise.com, where machines outside the cluster push to Mimir
+# and Loki on the VM.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - namespace.yaml
   - grafana.vngenterprise.com.yaml
   - external-service.yaml
+  - telemetry.yaml

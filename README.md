@@ -23,7 +23,6 @@ Documentation lives in the [wiki](https://github.com/Vanguard-Enterprise/v-deplo
 | cloudnative-postgres-operator | ![cloudnative-postgres-operator](https://argocd.vngenterprise.com/api/badge?name=cloudnative-postgres-operator) |
 | cluster-rbac | ![cluster-rbac](https://argocd.vngenterprise.com/api/badge?name=cluster-rbac) |
 | cnpg-grafana | ![cnpg-grafana](https://argocd.vngenterprise.com/api/badge?name=cnpg-grafana) |
-| cnpg-vanguard-portal | ![cnpg-vanguard-portal](https://argocd.vngenterprise.com/api/badge?name=cnpg-vanguard-portal) |
 | coredns-config | ![coredns-config](https://argocd.vngenterprise.com/api/badge?name=coredns-config) |
 | cupboard-rebuild | ![cupboard-rebuild](https://argocd.vngenterprise.com/api/badge?name=cupboard-rebuild) |
 | external-secrets | ![external-secrets](https://argocd.vngenterprise.com/api/badge?name=external-secrets) |
@@ -50,4 +49,3 @@ Documentation lives in the [wiki](https://github.com/Vanguard-Enterprise/v-deplo
 | traefik-internal | ![traefik-internal](https://argocd.vngenterprise.com/api/badge?name=traefik-internal) |
 | use1 | ![use1](https://argocd.vngenterprise.com/api/badge?name=use1) |
 | vanguard-nexus | ![vanguard-nexus](https://argocd.vngenterprise.com/api/badge?name=vanguard-nexus) |
-| vanguard-portal | ![vanguard-portal](https://argocd.vngenterprise.com/api/badge?name=vanguard-portal) |

@@ -11,6 +11,9 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 1
+      # The script retries for up to ~2 minutes per request. Stop a stuck run
+      # before the next 5-minute slot instead of letting Forbid skip it.
+      activeDeadlineSeconds: 270
       template:
         spec:
           automountServiceAccountToken: false

@@ -1,4 +1,4 @@
-# Public Argo CD status badges, for the README and wiki of the public repo.
+# Public Argo CD status badges, for the README of the public repo.
 # Only /api/badge is routed from the internet (external Traefik, Cloudflare
 # proxied). The UI and API stay internal (argocd/patches/argocd.vngenterprise.com.yaml).
 # The badge endpoint is unauthenticated and shows only an app's sync and health.

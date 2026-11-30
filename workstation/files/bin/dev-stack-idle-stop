@@ -50,9 +50,11 @@ docker ps --format '{{.Label "com.docker.compose.project"}}|{{.Label "com.docker
     elif ((DRY_RUN)); then
       echo "would stop $project ($dir)"
     else
+      ids=$(docker ps -q --filter "label=com.docker.compose.project=$project")
+      # The stack may have stopped on its own since it was listed.
+      [[ -n "$ids" ]] || continue
       echo "stop $project ($dir)"
-      # shellcheck disable=SC2046
-      docker stop $(docker ps -q --filter "label=com.docker.compose.project=$project") >/dev/null ||
-        echo "failed to stop $project" >&2
+      # shellcheck disable=SC2086
+      docker stop $ids >/dev/null || echo "failed to stop $project" >&2
     fi
   done

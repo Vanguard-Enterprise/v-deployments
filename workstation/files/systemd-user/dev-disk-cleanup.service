@@ -1,8 +1,0 @@
-[Unit]
-Description=Remove orphaned dev containers, idle build output, and stale temp files
-
-[Service]
-Type=oneshot
-ExecStart=%h/.local/bin/dev-disk-cleanup
-Nice=10
-IOSchedulingClass=idle

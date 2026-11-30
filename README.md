@@ -5,9 +5,11 @@ syncs `main` automatically.
 
 - `argocd/`: the app-of-apps and every Argo CD `Application`.
 - `applications/<app>/`: Kustomize bases and overlays for each app.
-- `cluster/`: Talos and Cilium configuration applied by hand.
 
-Documentation lives in the [wiki](https://github.com/Vanguard-Enterprise/v-deployments/wiki).
+This repo holds only what Argo CD deploys. Everything else lives in the
+[home repo](https://github.com/Vanguard-Enterprise/home): operating notes and
+runbooks in `docs/`, Talos patches, OpenBao bootstrap and workstation scripts in
+`infra/`, and the map of every service in `map/services.md`.
 
 ## Status
 

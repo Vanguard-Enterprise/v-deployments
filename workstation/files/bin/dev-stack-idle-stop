@@ -50,7 +50,10 @@ docker ps --format '{{.Label "com.docker.compose.project"}}|{{.Label "com.docker
     elif ((DRY_RUN)); then
       echo "would stop $project ($dir)"
     else
-      ids=$(docker ps -q --filter "label=com.docker.compose.project=$project")
+      # Match the working directory too: a Compose file with a fixed name gives
+      # every checkout the same project label.
+      ids=$(docker ps -q --filter "label=com.docker.compose.project=$project" \
+        --filter "label=com.docker.compose.project.working_dir=$dir")
       # The stack may have stopped on its own since it was listed.
       [[ -n "$ids" ]] || continue
       echo "stop $project ($dir)"

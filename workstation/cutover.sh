@@ -115,12 +115,15 @@ fi
 
 # The node stops this VM, raises its memory, renames it and starts it again.
 # It runs detached on the node, because this machine is the one restarting.
-pve "nohup bash -c 'qm shutdown $NEW_VMID --timeout 180 --forceStop 1; \
+# If the shutdown fails, nothing else runs: the VM keeps running on $cur_ip.
+# A failed qm set still starts the VM, with its old name and memory.
+pve "nohup bash -c 'qm shutdown $NEW_VMID --timeout 180 --forceStop 1 || exit 1; \
   qm set $NEW_VMID --memory $FINAL_MEMORY_MIB --name $FINAL_NAME; qm start $NEW_VMID' \
   >/var/log/workstation-cutover.log 2>&1 &"
 
 log "restarting: reconnect with ssh frank@$FINAL_IP in about 2 minutes"
 echo "The node logs this restart to /var/log/workstation-cutover.log on $NODE."
+echo "If $FINAL_IP does not answer, the shutdown failed and this VM is still on $cur_ip."
 echo "After reconnecting, check that VM $NEW_VMID is named $FINAL_NAME with $((FINAL_MEMORY_MIB / 1024)) GiB."
 echo "The old VM $OLD_VMID stays stopped on Proxmox as a rollback. To roll back,"
 echo "stop VM $NEW_VMID first: both use $FINAL_IP and the same NetBird peer."

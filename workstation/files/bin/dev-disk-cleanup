@@ -57,8 +57,12 @@ if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
     while IFS='|' read -r project dir; do
       [[ -n "$project" && -n "$dir" ]] || continue
       [[ -d "$dir" ]] && continue
+      # A Compose file with a fixed name gives every checkout the same project
+      # label, so containers are matched on the working directory too.
+      scope=(--filter "label=com.docker.compose.project=$project"
+        --filter "label=com.docker.compose.project.working_dir=$dir")
       newest=0
-      for id in $(docker ps -aq --filter "label=com.docker.compose.project=$project"); do
+      for id in $(docker ps -aq "${scope[@]}"); do
         created=$(date -d "$(docker inspect --format '{{.Created}}' "$id")" +%s)
         ((created > newest)) && newest=$created
       done
@@ -67,10 +71,22 @@ if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
         continue
       fi
       echo "remove $project (missing $dir)"
-      # shellcheck disable=SC2046
       # One failed removal must not abort the rest of the cleanup.
-      run docker rm -f $(docker ps -aq --filter "label=com.docker.compose.project=$project") >/dev/null ||
+      # shellcheck disable=SC2046
+      run docker rm -f $(docker ps -aq "${scope[@]}") >/dev/null ||
         { echo "failed to remove the $project containers" >&2; continue; }
+      # Networks and volumes carry only the project label. Keep them while
+      # another checkout still uses the project.
+      if ((DRY_RUN)); then
+        others=$(docker ps -aq --filter "label=com.docker.compose.project=$project" |
+          { grep -vxF -f <(docker ps -aq "${scope[@]}") || true; })
+      else
+        others=$(docker ps -aq --filter "label=com.docker.compose.project=$project")
+      fi
+      if [[ -n "$others" ]]; then
+        echo "keep the $project networks and volumes: another checkout uses them"
+        continue
+      fi
       for net in $(docker network ls -q --filter "label=com.docker.compose.project=$project"); do
         run docker network rm "$net" >/dev/null || true
       done

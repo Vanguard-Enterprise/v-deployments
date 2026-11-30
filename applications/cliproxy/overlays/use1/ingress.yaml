@@ -1,0 +1,21 @@
+# Internal Traefik only. NetBird DNS points cliproxy.vngenterprise.com at it, so
+# only LAN and NetBird clients reach the proxy. There is deliberately no
+# external IngressRoute: anyone who reaches it can spend the logged-in accounts.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: cliproxy
+  annotations:
+    kubernetes.io/ingress.class: traefik-internal
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: Host(`cliproxy.vngenterprise.com`)
+      kind: Rule
+      services:
+        - name: cliproxy
+          port: 8317
+  tls:
+    store:
+      name: default
+      namespace: traefik

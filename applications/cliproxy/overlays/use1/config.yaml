@@ -1,0 +1,48 @@
+# Seed for /data/config.yaml, copied by the init container only when that file
+# does not exist yet. CLIProxyAPI rewrites its config at runtime (server-id,
+# hashed keys, everything changed in the management panel), so the live copy is
+# on the PVC and editing this file does not change a running deployment.
+# __CLIENT_API_KEY__ is replaced with client_api_key from OpenBao kv/cliproxy/use1.
+# An empty access.api-keys list would leave the proxy open, so it must never be empty.
+config-version: 8
+
+server:
+  host: ""
+  port: 8317
+  # Both Traefiks run in the pod network, so trusting it makes the management
+  # brute-force ban apply to the real client address, not to Traefik.
+  trusted-proxies:
+    - 10.245.0.0/16
+  shutdown-timeout: 30
+  discovery:
+    enabled: false
+
+management:
+  # Remote access is also forced on by MANAGEMENT_PASSWORD. The ingress is
+  # internal only (LAN and NetBird).
+  allow-remote: true
+  # Empty on purpose: the key comes from MANAGEMENT_PASSWORD.
+  secret-key: ""
+  disable-control-panel: false
+  # Download the panel once on first access instead of pulling new JavaScript
+  # from GitHub in the background.
+  disable-auto-update-panel: true
+
+access:
+  api-keys:
+    - "__CLIENT_API_KEY__"
+
+routing:
+  strategy: "round-robin"
+
+oauth:
+  auth-dir: "/data/auths"
+
+observability:
+  logs:
+    debug: false
+    logging-to-file: false
+    request-log: false
+
+plugins:
+  enabled: false

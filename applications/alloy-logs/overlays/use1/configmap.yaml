@@ -69,9 +69,11 @@ data:
       }
     }
 
+    // Loki runs off-cluster on obs-01 (10.1.50.51, pve1d). Its config is in
+    // the private repo Vanguard-Enterprise/observability.
     loki.write "loki" {
       endpoint {
-        url       = "http://loki.loki.svc.cluster.local:3100/loki/api/v1/push"
+        url       = "http://10.1.50.51:3100/loki/api/v1/push"
         tenant_id = "logs"
       }
     }

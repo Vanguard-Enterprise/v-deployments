@@ -34,12 +34,23 @@ put() { # put [sudo] <mode> <src> <dest>
 }
 
 # apt without prompts. sudo drops the environment, so pass the frontend here.
-# apt-get fails at once while another apt run (unattended-upgrades on a fresh
-# boot) holds the dpkg lock; wait for it instead.
+# apt-get fails at once while another apt run (apt-daily or unattended-upgrades
+# on a fresh boot) holds a lock. DPkg::Lock::Timeout makes installs wait for the
+# dpkg lock, but not "update" for the lists lock, so update retries instead.
 apt() { sudo DEBIAN_FRONTEND=noninteractive apt-get -qq -o DPkg::Lock::Timeout=300 "$@"; }
+apt_update() {
+  local err
+  for _ in $(seq 30); do
+    err=$(apt update 2>&1) && return 0
+    grep -q 'Could not get lock' <<<"$err" || { printf '%s\n' "$err" >&2; return 1; }
+    sleep 10
+  done
+  printf '%s\n' "$err" >&2
+  return 1
+}
 
 step "Base packages"
-apt update
+apt_update
 apt install -y \
   build-essential pkg-config libssl-dev git curl wget ca-certificates gnupg \
   jq ripgrep fzf tmux htop tree unzip zip rsync bc file lsof \
@@ -59,7 +70,7 @@ Suites: $VERSION_CODENAME
 Components: stable
 Signed-By: /etc/apt/keyrings/docker.asc
 EOF
-  apt update
+  apt_update
 fi
 apt install -y docker-ce docker-ce-cli containerd.io \
   docker-buildx-plugin docker-compose-plugin >/dev/null
@@ -73,7 +84,7 @@ if [[ ! -f /etc/apt/sources.list.d/netbird.list ]]; then
     sudo gpg --dearmor --yes -o /usr/share/keyrings/netbird-archive-keyring.gpg
   echo 'deb [signed-by=/usr/share/keyrings/netbird-archive-keyring.gpg] https://pkgs.netbird.io/debian stable main' |
     sudo tee /etc/apt/sources.list.d/netbird.list >/dev/null
-  apt update
+  apt_update
 fi
 apt install -y netbird >/dev/null
 
@@ -108,7 +119,7 @@ quiet() {
 }
 
 if [[ ! -x "$HOME/.cargo/bin/rustup" ]]; then
-  quiet sh -c 'curl -fsSL https://sh.rustup.rs | sh -s -- -y -q --profile default --no-modify-path'
+  quiet bash -o pipefail -c 'curl -fsSL https://sh.rustup.rs | sh -s -- -y -q --profile default --no-modify-path'
 fi
 quiet "$HOME/.cargo/bin/rustup" update --no-self-update stable
 put 0644 "$files/etc/cargo-config.toml" "$HOME/.cargo/config.toml" >/dev/null

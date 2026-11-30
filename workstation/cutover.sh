@@ -46,9 +46,12 @@ log "stopping T3 and user services on the old machine"
 # systemctl exit non-zero; the check below is what decides.
 old 'systemctl --user stop t3code.service t3-lan-proxy.service t3-netbird-proxy.service \
   "t3code-*.scope" dev-disk-cleanup.timer claude-skill-sources.timer 2>/dev/null || true'
-if old 'systemctl --user is-active --quiet t3code.service t3-lan-proxy.service \
-  t3-netbird-proxy.service "t3code-*.scope"'; then
-  echo "T3 or one of its agents is still running on $OLD. Stopping." >&2
+# list-units prints nothing when none of them runs, and fails (stopping this
+# script) when SSH or the user's systemd cannot be reached.
+still_running=$(old 'systemctl --user list-units --state=active --no-legend --plain \
+  t3code.service t3-lan-proxy.service t3-netbird-proxy.service "t3code-*.scope"')
+if [[ -n "$still_running" ]]; then
+  printf 'Still running on %s, stopping here:\n%s\n' "$OLD" "$still_running" >&2
   exit 1
 fi
 
@@ -69,7 +72,9 @@ old 'sudo tar -C /var/lib -czf - netbird' | sudo tar -C /var/lib -xzf -
 sudo systemctl enable netbird >/dev/null 2>&1 || true
 
 log "powering off the old VM ($OLD_VMID)"
-pve qm shutdown "$OLD_VMID" --timeout 180 || pve qm stop "$OLD_VMID"
+# The node forces the stop after 180 s itself, so an SSH error stops this
+# script instead of turning into a forced stop.
+pve qm shutdown "$OLD_VMID" --timeout 180 --forceStop 1
 
 log "rerunning setup.sh"
 "$here/setup.sh"
@@ -103,7 +108,7 @@ fi
 
 # The node stops this VM, raises its memory, renames it and starts it again.
 # It runs detached on the node, because this machine is the one restarting.
-pve "nohup bash -c 'qm shutdown $NEW_VMID --timeout 180 || qm stop $NEW_VMID; \
+pve "nohup bash -c 'qm shutdown $NEW_VMID --timeout 180 --forceStop 1; \
   qm set $NEW_VMID --memory $FINAL_MEMORY_MIB --name $FINAL_NAME; qm start $NEW_VMID' \
   >/var/log/workstation-cutover.log 2>&1 &"
 

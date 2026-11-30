@@ -20,7 +20,7 @@ log "saving the NetBird identity to the home disk"
 ws 'sudo tar -C /var/lib -czf /home/.netbird-state.tgz netbird && sudo chmod 600 /home/.netbird-state.tgz'
 
 log "stopping VM $VMID"
-pve qm shutdown "$VMID" --timeout 180 || pve qm stop "$VMID"
+pve qm shutdown "$VMID" --timeout 180 --forceStop 1
 
 ensure_image
 old_vol=$(attach_os_disk)

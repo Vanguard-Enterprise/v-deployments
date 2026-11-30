@@ -8,9 +8,10 @@ service:
   port: 8000
 
 grafana:
-  # In-cluster Grafana API endpoint (cross-namespace DNS). MCP traffic never
-  # leaves the cluster; only operator traffic reaches the ingress over NetBird.
-  url: "http://grafana.grafana.svc.cluster.local"
+  # Grafana runs off-cluster on obs-01 (Vanguard-Enterprise/observability).
+  # Its firewall admits port 3000 from the Talos node addresses, which is
+  # where pod traffic comes from after Cilium masquerades it.
+  url: "http://10.1.50.51:3000"
   # Admin service-account token, sourced from Vault via External Secrets.
   apiKeySecret:
     name: mcp-grafana-secrets

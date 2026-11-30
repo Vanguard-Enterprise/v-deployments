@@ -58,7 +58,7 @@ data:
     // base.
     otelcol.exporter.otlphttp "mimir" {
       client {
-        endpoint = "http://mimir.mimir.svc.cluster.local:8080/otlp"
+        endpoint = "http://10.1.50.51:8080/otlp"
         headers  = { "X-Scope-OrgID" = "metrics" }
       }
     }
@@ -73,7 +73,7 @@ data:
     // appends the /v1/logs suffix to the configured endpoint.
     otelcol.exporter.otlphttp "loki" {
       client {
-        endpoint = "http://loki.loki.svc.cluster.local:3100/otlp"
+        endpoint = "http://10.1.50.51:3100/otlp"
         headers  = { "X-Scope-OrgID" = "logs" }
       }
     }

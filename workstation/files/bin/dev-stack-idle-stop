@@ -52,6 +52,7 @@ docker ps --format '{{.Label "com.docker.compose.project"}}|{{.Label "com.docker
     else
       echo "stop $project ($dir)"
       # shellcheck disable=SC2046
-      docker stop $(docker ps -q --filter "label=com.docker.compose.project=$project") >/dev/null
+      docker stop $(docker ps -q --filter "label=com.docker.compose.project=$project") >/dev/null ||
+        echo "failed to stop $project" >&2
     fi
   done

@@ -17,6 +17,9 @@ IMAGE_FILE=ubuntu-26.04-server-cloudimg-amd64.img
 IMAGE_DIR=/var/lib/vz/workstation-images
 SNIPPETS=/var/lib/vz/snippets
 
+# Commands inside $(...) stop the script on failure too, like everywhere else.
+shopt -s inherit_errexit
+
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 log() { printf '\n== %s\n' "$*" >&2; }
@@ -40,12 +43,21 @@ sha256sum -c --ignore-missing SHA256SUMS
 EOF
 }
 
+# Public keys that may log in as frank: this machine's key and the keys that
+# may log in here. Fails when there are none.
+ssh_keys() {
+  local keys
+  keys=$({ cat "$HOME/.ssh/authorized_keys" "$HOME/.ssh/id_ed25519.pub" 2>/dev/null || true; } |
+    { grep -E '^(ssh-|ecdsa-|sk-)' || true; } | sort -u | sed 's/^/      - /')
+  [[ -n "$keys" ]] || { echo "No SSH public keys found in ~/.ssh." >&2; return 1; }
+  printf '%s\n' "$keys"
+}
+
 # The cloud-init snippets: user, home disk and static network. They hold only
 # public keys, so they can live in the node's snippets folder.
 write_snippets() {
   local mac=$1 keys
-  keys=$(cat "$HOME/.ssh/authorized_keys" "$HOME/.ssh/id_ed25519.pub" 2>/dev/null |
-    grep -E '^ssh-' | sort -u | sed 's/^/      - /')
+  keys=$(ssh_keys)
   log "cloud-init snippets"
   pve "cat > $SNIPPETS/$NAME-user.yaml" <<EOF
 #cloud-config
@@ -88,12 +100,18 @@ EOF
 # Import the cloud image as a new disk and attach it as scsi0. Prints the
 # volume that scsi0 had before, if any.
 attach_os_disk() {
-  local before new
+  local before unused_before new
   before=$(pve qm config "$VMID" | sed -n 's/^scsi0: \([^,]*\).*/\1/p')
+  unused_before=$(pve qm config "$VMID" | sed -n 's/^unused[0-9]*: \([^,]*\).*/\1/p')
   log "OS disk from $IMAGE_FILE"
   pve qm disk import "$VMID" "$IMAGE_DIR/$IMAGE_FILE" "$STORAGE" --format raw >/dev/null
-  new=$(pve qm config "$VMID" | sed -n 's/^unused[0-9]*: \([^,]*\).*/\1/p' | grep -vxF "${before:-none}" | tail -1)
-  [[ -n "$new" ]] || { echo "imported disk not found" >&2; exit 1; }
+  # The new volume is the one unused disk that was not there before the import.
+  new=$(pve qm config "$VMID" | sed -n 's/^unused[0-9]*: \([^,]*\).*/\1/p' |
+    { grep -vxF -e "${unused_before:-none}" || true; })
+  [[ -n "$new" && "$new" != *$'\n'* ]] || {
+    echo "Expected exactly one newly imported disk, found: ${new:-none}" >&2
+    exit 1
+  }
   pve qm set "$VMID" --scsi0 "$new,discard=on,iothread=1,ssd=1" --boot order=scsi0 >/dev/null
   pve qm resize "$VMID" scsi0 "${OS_DISK_GB}G" >/dev/null
   echo "$before"

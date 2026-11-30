@@ -68,7 +68,9 @@ if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
       fi
       echo "remove $project (missing $dir)"
       # shellcheck disable=SC2046
-      run docker rm -f $(docker ps -aq --filter "label=com.docker.compose.project=$project") >/dev/null
+      # One failed removal must not abort the rest of the cleanup.
+      run docker rm -f $(docker ps -aq --filter "label=com.docker.compose.project=$project") >/dev/null ||
+        { echo "failed to remove the $project containers" >&2; continue; }
       for net in $(docker network ls -q --filter "label=com.docker.compose.project=$project"); do
         run docker network rm "$net" >/dev/null || true
       done

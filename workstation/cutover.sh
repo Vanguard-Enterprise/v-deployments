@@ -41,8 +41,16 @@ read -r -p "Stop T3 on $OLD and move to this machine? Type yes: " answer
 [[ "$answer" == yes ]] || exit 1
 
 log "stopping T3 and user services on the old machine"
+# T3 runs agent sessions in their own t3code-*.scope units, outside
+# t3code.service, so they are stopped too. Units that don't exist only make
+# systemctl exit non-zero; the check below is what decides.
 old 'systemctl --user stop t3code.service t3-lan-proxy.service t3-netbird-proxy.service \
-  dev-disk-cleanup.timer claude-skill-sources.timer 2>/dev/null || true'
+  "t3code-*.scope" dev-disk-cleanup.timer claude-skill-sources.timer 2>/dev/null || true'
+if old 'systemctl --user is-active --quiet t3code.service t3-lan-proxy.service \
+  t3-netbird-proxy.service "t3code-*.scope"'; then
+  echo "T3 or one of its agents is still running on $OLD. Stopping." >&2
+  exit 1
+fi
 
 log "copying the home directory"
 # Toolchains, caches and loose binaries are left behind: setup.sh installs the
@@ -71,11 +79,27 @@ log "moving to $FINAL_IP as $FINAL_NAME with $((FINAL_MEMORY_MIB / 1024)) GiB"
 # final address and name, then apply the same change to this running system.
 cur_ip=$(hostname -I | awk '{print $1}')
 snippets=$(pve qm config "$NEW_VMID" | sed -n 's/^cicustom: //p' | tr ',' '\n' | sed -n 's#.*=local:snippets/##p' | tr '\n' ' ')
+[[ -n "$snippets" ]] || { echo "VM $NEW_VMID has no cloud-init snippets (cicustom)." >&2; exit 1; }
 for f in $snippets; do
   pve "sed -i -e 's#^hostname: .*#hostname: $FINAL_NAME#' -e 's#$cur_ip/8#$FINAL_IP/8#' /var/lib/vz/snippets/$f"
 done
 sudo hostnamectl set-hostname "$FINAL_NAME"
 sudo sed -i "s#$cur_ip/8#$FINAL_IP/8#" /etc/netplan/50-cloud-init.yaml
+# sed succeeds even when nothing matched, so check that each change landed.
+applied=1
+sudo grep -q "$FINAL_IP/8" /etc/netplan/50-cloud-init.yaml || applied=0
+for f in $snippets; do
+  case "$f" in
+    *network.yaml) pve "grep -q '$FINAL_IP/8' /var/lib/vz/snippets/$f" || applied=0 ;;
+    *user.yaml) pve "grep -qx 'hostname: $FINAL_NAME' /var/lib/vz/snippets/$f" || applied=0 ;;
+  esac
+done
+if ((!applied)); then
+  echo "The address or name change did not apply (address was $cur_ip). Nothing" >&2
+  echo "was restarted: fix /etc/netplan/50-cloud-init.yaml and the snippets" >&2
+  echo "($snippets) on $NODE by hand." >&2
+  exit 1
+fi
 
 # The node stops this VM, raises its memory, renames it and starts it again.
 # It runs detached on the node, because this machine is the one restarting.
@@ -84,4 +108,7 @@ pve "nohup bash -c 'qm shutdown $NEW_VMID --timeout 180 || qm stop $NEW_VMID; \
   >/var/log/workstation-cutover.log 2>&1 &"
 
 log "restarting: reconnect with ssh frank@$FINAL_IP in about 2 minutes"
-echo "The old VM $OLD_VMID stays stopped on Proxmox as a rollback."
+echo "The node logs this restart to /var/log/workstation-cutover.log on $NODE."
+echo "After reconnecting, check that VM $NEW_VMID is named $FINAL_NAME with $((FINAL_MEMORY_MIB / 1024)) GiB."
+echo "The old VM $OLD_VMID stays stopped on Proxmox as a rollback. To roll back,"
+echo "stop VM $NEW_VMID first: both use $FINAL_IP and the same NetBird peer."

@@ -15,6 +15,8 @@ if pve qm status "$VMID" >/dev/null 2>&1; then
   exit 1
 fi
 
+# Checked before anything is created, so a missing key leaves no half-made VM.
+ssh_keys >/dev/null
 ensure_image
 
 log "creating VM $VMID ($NAME) on $NODE"

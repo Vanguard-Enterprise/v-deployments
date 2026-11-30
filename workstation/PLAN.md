@@ -131,6 +131,8 @@ copies the home directory directly. restic is already installed.
    new VM to 10.1.11.30, `frank-workstation` and 24 GiB, and restarts it.
 4. The NetBird IP stays 100.107.41.153, because the peer key moves with it.
 5. Keep the old VM (1111) stopped for 2 weeks as a rollback, then delete it.
+   To roll back, stop VM 1112 before starting 1111: after cutover both use
+   10.1.11.30 and the same NetBird peer.
 
 Not copied: Docker containers and volumes. Dev stacks start empty.
 

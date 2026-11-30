@@ -34,7 +34,9 @@ put() { # put [sudo] <mode> <src> <dest>
 }
 
 # apt without prompts. sudo drops the environment, so pass the frontend here.
-apt() { sudo DEBIAN_FRONTEND=noninteractive apt-get -qq "$@"; }
+# apt-get fails at once while another apt run (unattended-upgrades on a fresh
+# boot) holds the dpkg lock; wait for it instead.
+apt() { sudo DEBIAN_FRONTEND=noninteractive apt-get -qq -o DPkg::Lock::Timeout=300 "$@"; }
 
 step "Base packages"
 apt update
@@ -99,10 +101,16 @@ shims="$HOME/.local/share/mise/shims"
 ln -sfn "$("$mise" which kubelogin)" "$HOME/.local/bin/kubectl-oidc_login"
 
 step "Rust"
+# Run a noisy command quietly, but show its output when it fails.
+quiet() {
+  local out
+  out=$("$@" 2>&1) || { printf '%s\n' "$out" >&2; return 1; }
+}
+
 if [[ ! -x "$HOME/.cargo/bin/rustup" ]]; then
-  curl -fsSL https://sh.rustup.rs | sh -s -- -y -q --profile default --no-modify-path >/dev/null 2>&1
+  quiet sh -c 'curl -fsSL https://sh.rustup.rs | sh -s -- -y -q --profile default --no-modify-path'
 fi
-"$HOME/.cargo/bin/rustup" update --no-self-update stable >/dev/null 2>&1
+quiet "$HOME/.cargo/bin/rustup" update --no-self-update stable
 put 0644 "$files/etc/cargo-config.toml" "$HOME/.cargo/config.toml" >/dev/null
 put 0644 "$files/etc/sccache-config" "$HOME/.config/sccache/config" >/dev/null
 
@@ -137,8 +145,9 @@ done
 for f in "$files"/systemd-user/*; do
   put 0644 "$f" "$HOME/.config/systemd/user/$(basename "$f")"
 done
+dropins_changed=""
 for f in "$files"/systemd-user-dropins/*/*; do
-  put 0644 "$f" "$HOME/.config/systemd/user/${f#"$files"/systemd-user-dropins/}"
+  dropins_changed+=$(put 0644 "$f" "$HOME/.config/systemd/user/${f#"$files"/systemd-user-dropins/}")
 done
 
 step "Agent skill sources"
@@ -177,6 +186,10 @@ if [[ -x "$HOME/.local/bin/t3" ]]; then
   if ((user_units)) && [[ -f "$HOME/.config/systemd/user/t3code.service" ]]; then
     systemctl --user daemon-reload
     systemctl --user enable --now t3code.service >/dev/null
+    # Not restarted here: this script may be running inside a T3 agent.
+    if [[ -n "$dropins_changed" ]] && systemctl --user is-active --quiet t3code.service; then
+      echo "T3's settings changed. Apply them with: systemctl --user restart t3code.service"
+    fi
   fi
 else
   echo "t3 is not installed. It comes over with the home directory at cutover;"

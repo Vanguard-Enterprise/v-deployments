@@ -33,7 +33,7 @@ link_all() {
       if [ -L "$link" ] && [ "$(readlink "$link")" = "$src" ]; then
         continue
       elif [ -L "$link" ] || [ ! -e "$link" ]; then
-        ln -sfn "$src" "$link" && echo "linked $link"
+        if ln -sfn "$src" "$link"; then echo "linked $link"; else status=1; fi
       else
         echo "skipped $link: a real directory is in the way" >&2; status=1
       fi
@@ -41,7 +41,7 @@ link_all() {
     for link in "$dest"/*; do
       [ -L "$link" ] && [ ! -e "$link" ] || continue
       case "$(readlink "$link")" in
-        "$repo"/*) rm "$link" && echo "unlinked $link (removed upstream)" ;;
+        "$repo"/*) if rm "$link"; then echo "unlinked $link (removed upstream)"; else status=1; fi ;;
       esac
     done
   done

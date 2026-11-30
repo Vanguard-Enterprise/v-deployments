@@ -6,11 +6,15 @@ resources:
   - networkpolicy.yaml
   - secrets.yaml
   - workload.yaml
+  - oauth2-proxy.yaml
   - ingress.yaml
 configMapGenerator:
   - name: cliproxy-seed
     files:
       - config.yaml
+  - name: cliproxy-oauth2-proxy
+    files:
+      - oauth2-proxy-config.yaml
 images:
   - name: docker.io/eceasy/cli-proxy-api
     newTag: v8.1.8

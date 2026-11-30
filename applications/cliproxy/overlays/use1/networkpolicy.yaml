@@ -2,10 +2,12 @@
 # needs. Same shape as applications/n8n/overlays/use1/networkpolicy.yaml.
 #   Watch: hubble observe --verdict DROPPED --namespace cliproxy --follow
 #
-# Ingress: kubelet probes and the internal Traefik on :8317.
-# Egress: DNS and the public internet on 443 (provider APIs, OAuth token
-# endpoints, the management panel download from GitHub). Private ranges are
-# excluded so the proxy cannot reach internal services.
+# Ingress: kubelet probes, the internal Traefik on :8317 and :4180, and
+# oauth2-proxy to the proxy on :8317.
+# Egress: DNS, oauth2-proxy to the proxy, and the public internet on 443
+# (provider APIs, OAuth token endpoints, the management panel download from
+# GitHub, and Pocket ID at id.vngenterprise.com through Cloudflare). Private
+# ranges are excluded so neither pod can reach other internal services.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -21,10 +23,21 @@ spec:
         - host
         - remote-node
     # Matches both Traefik pods; only the internal one has a route to it.
+    # 8317 is the proxy, 4180 is oauth2-proxy (Pocket ID sign-in).
     - fromEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: traefik
             app.kubernetes.io/name: traefik
+      toPorts:
+        - ports:
+            - port: "8317"
+              protocol: TCP
+            - port: "4180"
+              protocol: TCP
+    # oauth2-proxy forwards signed-in dashboard requests to the proxy.
+    - fromEndpoints:
+        - matchLabels:
+            app: cliproxy-oauth2-proxy
       toPorts:
         - ports:
             - port: "8317"
@@ -38,6 +51,14 @@ spec:
         - ports:
             - port: "53"
               protocol: ANY
+    # oauth2-proxy to the proxy.
+    - toEndpoints:
+        - matchLabels:
+            app: cliproxy
+      toPorts:
+        - ports:
+            - port: "8317"
+              protocol: TCP
     - toCIDRSet:
         - cidr: 0.0.0.0/0
           except:

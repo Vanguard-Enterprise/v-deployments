@@ -1,0 +1,39 @@
+# oauth2-proxy alpha config for the dashboard's Pocket ID sign-in (see
+# oauth2-proxy.yaml). ${OIDC_CLIENT_SECRET} is expanded from the environment at
+# start. Pocket ID client "CLIProxy Dashboard" is confidential, requires PKCE and
+# only admits the cliproxy_admins group.
+server:
+  bindAddress: "0.0.0.0:4180"
+upstreamConfig:
+  proxyRawPath: true
+  upstreams:
+    - id: cliproxy
+      path: /
+      uri: http://cliproxy:8317
+      passHostHeader: true
+      flushInterval: 1s
+      proxyWebSockets: true
+# The browser never holds the management key: after a Pocket ID sign-in,
+# oauth2-proxy adds it to every request it forwards to the proxy.
+injectRequestHeaders:
+  - name: X-Management-Key
+    preserveRequestValue: false
+    values:
+      - secretSource:
+          fromEnv: MANAGEMENT_PASSWORD
+providers:
+  - id: pocket-id
+    name: Pocket ID
+    provider: oidc
+    clientID: 44b631f8-3765-4995-a6aa-49d65c67b664
+    clientSecret: ${OIDC_CLIENT_SECRET}
+    code_challenge_method: S256
+    scope: openid email profile groups
+    allowedGroups:
+      - cliproxy_admins
+    oidcConfig:
+      issuerURL: https://id.vngenterprise.com
+      emailClaim: email
+      groupsClaim: groups
+      insecureSkipNonce: false
+      audienceClaims: [aud]

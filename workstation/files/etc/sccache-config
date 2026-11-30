@@ -1,0 +1,5 @@
+# Shared compile cache for every worktree. sccache evicts the oldest entries
+# once the cache passes this size (10 GiB).
+[cache.disk]
+dir = "/home/frank/.cache/sccache"
+size = 10737418240

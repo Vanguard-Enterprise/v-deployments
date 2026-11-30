@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Refresh git-sourced agent skills that have no plugin marketplace.
+# Each clone under ~/.local/share/claude-skill-sources is a shallow checkout
+# owned by this script, so it is reset to the remote head.
+set -euo pipefail
+root="$HOME/.local/share/claude-skill-sources"
+status=0
+for repo in "$root"/*/; do
+  [ -d "$repo/.git" ] || continue
+  name=$(basename "$repo")
+  before=$(git -C "$repo" rev-parse --short HEAD)
+  if git -C "$repo" fetch --quiet --depth 1 origin HEAD && git -C "$repo" reset --quiet --hard FETCH_HEAD; then
+    after=$(git -C "$repo" rev-parse --short HEAD)
+    if [ "$before" = "$after" ]; then echo "$name: up to date at $after"; else echo "$name: updated $before -> $after"; fi
+  else
+    echo "$name: update failed" >&2; status=1
+  fi
+done
+
+# Repos whose every skills/<name>/ is linked into the given skill dirs.
+# New upstream skills get linked and removed ones get unlinked. Repos not
+# listed here (transitions.dev) keep hand-made links.
+link_all() {
+  local repo="$root/$1"; shift
+  [ -d "$repo/skills" ] || { echo "$(basename "$repo"): no skills dir" >&2; status=1; return; }
+  local dest src link
+  for dest in "$@"; do
+    mkdir -p "$dest"
+    for src in "$repo"/skills/*/; do
+      src=${src%/}
+      [ -f "$src/SKILL.md" ] || continue
+      link="$dest/$(basename "$src")"
+      if [ -L "$link" ] && [ "$(readlink "$link")" = "$src" ]; then
+        continue
+      elif [ -L "$link" ] || [ ! -e "$link" ]; then
+        if ln -sfn "$src" "$link"; then echo "linked $link"; else status=1; fi
+      else
+        echo "skipped $link: a real directory is in the way" >&2; status=1
+      fi
+    done
+    for link in "$dest"/*; do
+      [ -L "$link" ] && [ ! -e "$link" ] || continue
+      case "$(readlink "$link")" in
+        "$repo"/*) if rm "$link"; then echo "unlinked $link (removed upstream)"; else status=1; fi ;;
+      esac
+    done
+  done
+}
+link_all tstack "$HOME/.claude/skills" "$HOME/.codex/skills"
+
+exit $status

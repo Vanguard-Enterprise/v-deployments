@@ -1,0 +1,7 @@
+[Unit]
+Description=Stop Docker Compose dev stacks that have been idle for 6 hours
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/dev-stack-idle-stop
+Nice=10

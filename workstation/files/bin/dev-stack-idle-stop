@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Stop Docker Compose stacks that nobody is using, so idle dev databases do not
+# hold CPU and memory. Stacks are stopped, not removed: their data is kept,
+# and the next `docker compose up` (Cupboard's `dev`) starts them again.
+#
+# A stack is idle when, for IDLE_HOURS, no file in its working directory has
+# changed (git metadata included) and no process runs inside that directory.
+#
+# Usage: dev-stack-idle-stop [--dry-run]
+set -euo pipefail
+
+DRY_RUN=0
+[[ "${1:-}" == "--dry-run" ]] && DRY_RUN=1
+IDLE_HOURS=${IDLE_HOURS:-6}
+
+# Working directories of processes doing real work. An agent CLI that is only
+# waiting for its next turn (claude, codex) and the stdio MCP servers it starts
+# don't count: a parked session would otherwise keep its databases running
+# for days. Commands the agent runs (shells, dev servers, builds) do count.
+busy=$(for pid_dir in /proc/[0-9]*; do
+  comm=$(cat "$pid_dir/comm" 2>/dev/null) || continue
+  [[ "$comm" == claude || "$comm" == codex ]] && continue
+  tr '\0' ' ' <"$pid_dir/cmdline" 2>/dev/null | grep -q -- '--stdio' && continue
+  readlink "$pid_dir/cwd" 2>/dev/null || true
+done | sort -u)
+
+in_use() {
+  local dir
+  while read -r dir; do
+    [[ "$dir" == "$1" || "$dir" == "$1"/* ]] && return 0
+  done <<<"$busy"
+  return 1
+}
+
+recently_changed() {
+  # Skip dependency and build folders: tools touch them without a person or
+  # agent working there.
+  [[ -n "$(find "$1" \( -name node_modules -o -name target -o -name .next \) -prune -o \
+    -newermt "-${IDLE_HOURS} hours" -print -quit 2>/dev/null)" ]]
+}
+
+docker ps --format '{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.project.working_dir"}}' |
+  sort -u |
+  while IFS='|' read -r project dir; do
+    [[ -n "$project" && -n "$dir" && -d "$dir" ]] || continue
+    if in_use "$dir"; then
+      echo "keep $project: a process is running in $dir"
+    elif recently_changed "$dir"; then
+      echo "keep $project: $dir changed in the last ${IDLE_HOURS}h"
+    elif ((DRY_RUN)); then
+      echo "would stop $project ($dir)"
+    else
+      # Match the working directory too: a Compose file with a fixed name gives
+      # every checkout the same project label.
+      ids=$(docker ps -q --filter "label=com.docker.compose.project=$project" \
+        --filter "label=com.docker.compose.project.working_dir=$dir")
+      # The stack may have stopped on its own since it was listed.
+      [[ -n "$ids" ]] || continue
+      echo "stop $project ($dir)"
+      # shellcheck disable=SC2086
+      docker stop $ids >/dev/null || echo "failed to stop $project" >&2
+    fi
+  done

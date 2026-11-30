@@ -31,8 +31,6 @@ runbooks in `docs/`, Talos patches, OpenBao bootstrap and workstation scripts in
 | grafana | ![grafana](https://argocd.vngenterprise.com/api/badge?name=grafana) |
 | kube-state-metrics | ![kube-state-metrics](https://argocd.vngenterprise.com/api/badge?name=kube-state-metrics) |
 | longhorn | ![longhorn](https://argocd.vngenterprise.com/api/badge?name=longhorn) |
-| mcp-grafana | ![mcp-grafana](https://argocd.vngenterprise.com/api/badge?name=mcp-grafana) |
-| mcp-hub | ![mcp-hub](https://argocd.vngenterprise.com/api/badge?name=mcp-hub) |
 | metallb | ![metallb](https://argocd.vngenterprise.com/api/badge?name=metallb) |
 | metrics-server | ![metrics-server](https://argocd.vngenterprise.com/api/badge?name=metrics-server) |
 | n8n | ![n8n](https://argocd.vngenterprise.com/api/badge?name=n8n) |

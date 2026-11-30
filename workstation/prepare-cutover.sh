@@ -19,17 +19,20 @@ grep -qF "$(cut -d' ' -f2 "$key.pub")" "$HOME/.ssh/authorized_keys" ||
 
 scp -q "$key" "$key.pub" "frank@$NEW:.ssh/"
 
-# Give the new VM the host keys this machine already trusts, so it does not
-# have to accept them blindly on first contact.
+# Give the new VM the host keys this machine already trusts, so it never
+# accepts one blindly. They go in their own file: cutover.sh copies this
+# machine's ~/.ssh over the new VM's, and that copy has no key for this
+# machine itself. The old machine has no file of this name, so it survives.
 {
   ssh-keygen -F "$NODE" | grep -v '^#'
   sed "s/^/$OLD /" /etc/ssh/ssh_host_ed25519_key.pub
-} | ssh "frank@$NEW" 'cat >> ~/.ssh/known_hosts'
+} | ssh "frank@$NEW" 'cat > ~/.ssh/cutover_known_hosts'
 
-# $OLD and $NODE are known here, so they expand here on purpose.
+opts="-o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/cutover_known_hosts"
+# $OLD, $NODE and $opts are known here, so they expand here on purpose.
 # shellcheck disable=SC2029
 if ssh "frank@$NEW" "chmod 600 ~/.ssh/id_ed25519 && \
-  ssh -o BatchMode=yes frank@$OLD true && ssh -o BatchMode=yes root@$NODE true"; then
+  ssh $opts frank@$OLD true && ssh $opts root@$NODE true"; then
   echo "Ready: run ~/workstation/cutover.sh on $NEW."
 else
   echo "Not ready: the new VM cannot reach $OLD or $NODE over SSH." >&2

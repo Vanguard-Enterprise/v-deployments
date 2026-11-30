@@ -176,8 +176,14 @@ if have_systemd && [[ -S "/run/user/$(id -u)/bus" ]]; then
   [[ -n "$env_changed" ]] && systemctl --user daemon-reexec
   systemctl --user daemon-reload
   systemctl --user enable --now \
-    dev-disk-cleanup.timer dev-stack-idle-stop.timer claude-skill-sources.timer \
-    t3-proxy-lan.socket t3-proxy-netbird.socket >/dev/null
+    dev-disk-cleanup.timer dev-stack-idle-stop.timer claude-skill-sources.timer >/dev/null
+  if ! systemctl --user enable --now t3-proxy-lan.socket t3-proxy-netbird.socket >/dev/null; then
+    echo "A T3 proxy socket did not start. Something else holds port 3773, usually" >&2
+    echo "T3 itself bound to 0.0.0.0 without its loopback-host.conf drop-in. Run:" >&2
+    echo "  systemctl --user restart t3code.service" >&2
+    echo "  systemctl --user restart t3-proxy-lan.socket t3-proxy-netbird.socket" >&2
+    exit 1
+  fi
 fi
 
 step "T3 Code"

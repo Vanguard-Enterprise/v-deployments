@@ -30,8 +30,15 @@ FINAL_MEMORY_MIB=${FINAL_MEMORY_MIB:-24576}
 
 here=$(cd "$(dirname "$0")" && pwd)
 log() { printf '\n== %s\n' "$*"; }
-old() { ssh -o BatchMode=yes "frank@$OLD" "$@"; }
-pve() { ssh -o BatchMode=yes "root@$NODE" "$@"; }
+# Host keys pinned by prepare-cutover.sh. Never accept an unknown key here.
+known="$HOME/.ssh/cutover_known_hosts"
+[[ -s "$known" ]] || { echo "Run prepare-cutover.sh on the old machine first." >&2; exit 1; }
+ssh_opts="-o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$known"
+# $ssh_opts is split into separate options on purpose.
+# shellcheck disable=SC2086,SC2029
+old() { ssh $ssh_opts "frank@$OLD" "$@"; }
+# shellcheck disable=SC2086,SC2029
+pve() { ssh $ssh_opts "root@$NODE" "$@"; }
 
 [[ "$(hostname)" != "$FINAL_NAME" ]] || { echo "Already cut over." >&2; exit 1; }
 old true || { echo "Cannot reach the old workstation at $OLD." >&2; exit 1; }
@@ -59,7 +66,7 @@ log "copying the home directory"
 # Toolchains, caches and loose binaries are left behind: setup.sh installs the
 # Ubuntu versions through mise and rustup. The t3 launcher is kept, because
 # it points into ~/.t3/runtime, which is copied.
-rsync -aH --info=progress2 \
+rsync -aH --info=progress2 -e "ssh $ssh_opts" \
   --exclude='/.cache/' --exclude='/.nvm/' --exclude='/.rustup/' --exclude='/.cargo/' \
   --exclude='/go/' --exclude='/.dotnet/' --exclude='/bin/' \
   --exclude='/.local/share/mise/' --exclude='/.config/mise/' \

@@ -1,4 +1,0 @@
-# Every Cargo build on this machine goes through sccache, so worktrees share
-# compiled dependencies instead of each compiling its own copy.
-[build]
-rustc-wrapper = "sccache"

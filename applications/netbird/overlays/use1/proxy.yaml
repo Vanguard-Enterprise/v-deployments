@@ -1,0 +1,153 @@
+# NetBird reverse proxy: serves services published with `netbird expose` (and
+# the dashboard's Reverse Proxy page) at <name>.dev.vngenterprise.com. It gets
+# its own Let's Encrypt certificates (TLS-ALPN-01), so the external Traefik
+# passes TLS through untouched (see IngressRouteTCP below). The DNS records
+# are DNS-only (not Cloudflare-proxied) in cloudflare-ddns, because Cloudflare
+# would terminate TLS.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: netbird-proxy
+  namespace: netbird
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: vault-backend
+    kind: ClusterSecretStore
+  data:
+    # nbx_ token from `netbird-server admin token create --name use1-dev-proxy`
+    - secretKey: NB_PROXY_TOKEN
+      remoteRef:
+        key: netbird/proxy
+        property: NB_PROXY_TOKEN
+  target:
+    name: netbird-proxy
+    creationPolicy: Owner
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: netbird-proxy-certs
+  namespace: netbird
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: netbird-proxy
+  namespace: netbird
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: netbird-proxy
+  template:
+    metadata:
+      labels:
+        app: netbird-proxy
+    spec:
+      containers:
+        - name: proxy
+          image: netbirdio/reverse-proxy:0.83.2
+          envFrom:
+            - secretRef:
+                name: netbird-proxy
+          env:
+            - name: NB_PROXY_DOMAIN
+              value: dev.vngenterprise.com
+            # Straight to the server Service, not through Traefik.
+            - name: NB_PROXY_MANAGEMENT_ADDRESS
+              value: http://netbird-server.netbird.svc.cluster.local:80
+            - name: NB_PROXY_ALLOW_INSECURE
+              value: "true"
+            - name: NB_PROXY_ADDRESS
+              value: ":8443"
+            - name: NB_PROXY_ACME_CERTIFICATES
+              value: "true"
+            - name: NB_PROXY_ACME_CHALLENGE_TYPE
+              value: tls-alpn-01
+            - name: NB_PROXY_CERTIFICATE_DIRECTORY
+              value: /certs
+            - name: NB_PROXY_FORWARDED_PROTO
+              value: https
+            # Traefik sends PROXY protocol v2 (ServersTransportTCP below) so
+            # the proxy sees the real client IP.
+            - name: NB_PROXY_PROXY_PROTOCOL
+              value: "true"
+            - name: NB_PROXY_TRUSTED_PROXIES
+              value: 10.244.0.0/16
+            - name: NB_PROXY_SUPPORTS_CUSTOM_PORTS
+              value: "false"
+          resources:
+            requests:
+              cpu: 20m
+              memory: 48Mi
+            limits:
+              memory: 192Mi
+          ports:
+            - name: https
+              containerPort: 8443
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: 8443
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - name: certs
+              mountPath: /certs
+      volumes:
+        - name: certs
+          persistentVolumeClaim:
+            claimName: netbird-proxy-certs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: netbird-proxy
+  namespace: netbird
+spec:
+  selector:
+    app: netbird-proxy
+  ports:
+    - name: https
+      port: 8443
+      targetPort: https
+      protocol: TCP
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransportTCP
+metadata:
+  name: netbird-proxy-pp
+  namespace: netbird
+  annotations:
+    kubernetes.io/ingress.class: traefik-external
+spec:
+  proxyProtocol:
+    version: 2
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRouteTCP
+metadata:
+  name: netbird-proxy
+  namespace: netbird
+  annotations:
+    kubernetes.io/ingress.class: traefik-external
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: HostSNI(`dev.vngenterprise.com`) || HostSNIRegexp(`^[a-z0-9-]+\.dev\.vngenterprise\.com$`)
+      services:
+        - name: netbird-proxy
+          port: 8443
+          serversTransport: netbird-proxy-pp
+  tls:
+    passthrough: true

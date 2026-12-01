@@ -88,6 +88,9 @@ spec:
       # The image runs as uid 1000; make the cert volume writable for it.
       securityContext:
         runAsNonRoot: true
+        # The image names its user (netbird); give the uid so runAsNonRoot can check it.
+        runAsUser: 1000
+        runAsGroup: 1000
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault

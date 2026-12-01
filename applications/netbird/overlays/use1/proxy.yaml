@@ -24,6 +24,37 @@ spec:
     name: netbird-proxy
     creationPolicy: Owner
 ---
+# The proxy locks certificate issuance with coordination.k8s.io Leases.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: netbird-proxy
+  namespace: netbird
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: netbird-proxy-leases
+  namespace: netbird
+rules:
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: netbird-proxy-leases
+  namespace: netbird
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: netbird-proxy-leases
+subjects:
+  - kind: ServiceAccount
+    name: netbird-proxy
+    namespace: netbird
+---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -53,6 +84,13 @@ spec:
       labels:
         app: netbird-proxy
     spec:
+      serviceAccountName: netbird-proxy
+      # The image runs as uid 1000; make the cert volume writable for it.
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: proxy
           image: netbirdio/reverse-proxy:0.83.2
@@ -91,6 +129,10 @@ spec:
               memory: 48Mi
             limits:
               memory: 192Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: https
               containerPort: 8443

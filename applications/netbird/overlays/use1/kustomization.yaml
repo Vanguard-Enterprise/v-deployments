@@ -9,3 +9,4 @@ resources:
   - service.yaml
   - ingress.yaml
   - middleware.yaml
+  - proxy.yaml

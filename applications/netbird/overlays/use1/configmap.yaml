@@ -15,5 +15,9 @@ data:
   AUTH_SILENT_REDIRECT_URI: "/nb-silent-auth"
   NGINX_SSL_PORT: "443"
   NETBIRD_AGENT_NETWORK_ENABLED: "true"
+  # Browser client for the dashboard's SSH, RDP and VNC viewers. v2.100.0
+  # defaults to v0.84.0-rc.1; pin it to the server release. Bump with the
+  # netbird-server image.
+  NETBIRD_WASM_PATH: "https://pkgs.netbird.io/wasm/client/v0.84.1"
   LETSENCRYPT_DOMAIN: "none"
   LETSENCRYPT_EMAIL: "frankd@vngenterprise.com"

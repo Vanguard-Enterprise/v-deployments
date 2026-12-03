@@ -30,9 +30,15 @@ spec:
   selector:
     secret:
       name: t3-tls-gumbo
+  # One property holding chain + key (PEM). Pushing tls.crt and tls.key as
+  # two properties of one entry loses one of them (Vault provider).
+  template:
+    engineVersion: v2
+    data:
+      bundle: '{{ index . "tls.crt" }}{{ index . "tls.key" }}'
   data:
-    # The whole secret (tls.crt, tls.key, ca.crt) as one entry. Two
-    # property pushes to one entry overwrite each other.
     - match:
+        secretKey: bundle
         remoteRef:
           remoteKey: t3-mesh/certs/gumbo
+          property: bundle

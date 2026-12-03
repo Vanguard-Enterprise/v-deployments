@@ -1,0 +1,15 @@
+# Shared build progress: state/vanity.json holds the ticks, prices paid, owned tools and finished
+# phases. The volume was created for the old nginx site, which kept the same file here, so the new
+# app picks up everything saved before the switch.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vanity-state
+  namespace: ashlynn
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 256Mi

@@ -20,6 +20,7 @@ runbooks in `docs/`, Talos patches, OpenBao bootstrap and workstation scripts in
 | alloy-receiver | ![alloy-receiver](https://argocd.vngenterprise.com/api/badge?name=alloy-receiver) |
 | argocd-image-updater | ![argocd-image-updater](https://argocd.vngenterprise.com/api/badge?name=argocd-image-updater) |
 | argocd-metrics | ![argocd-metrics](https://argocd.vngenterprise.com/api/badge?name=argocd-metrics) |
+| ashlynn | ![ashlynn](https://argocd.vngenterprise.com/api/badge?name=ashlynn) |
 | cert-manager | ![cert-manager](https://argocd.vngenterprise.com/api/badge?name=cert-manager) |
 | cliproxy | ![cliproxy](https://argocd.vngenterprise.com/api/badge?name=cliproxy) |
 | cloudflare-ddns | ![cloudflare-ddns](https://argocd.vngenterprise.com/api/badge?name=cloudflare-ddns) |

@@ -22,7 +22,7 @@ kind: PushSecret
 metadata:
   name: quokka
 spec:
-  refreshInterval: 1h
+  refreshInterval: 10m
   deletionPolicy: Delete
   secretStoreRefs:
     - name: vault-backend

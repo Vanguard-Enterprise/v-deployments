@@ -2,3 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../../base
+images:
+  - name: ghcr.io/vanguard-enterprise/ashlynn
+    newTag: main
+    digest: sha256:0550419a552266814a97cd79443f5b708880ed41d42abfd9630c04be219ec6cb

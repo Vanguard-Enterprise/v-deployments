@@ -1,5 +1,8 @@
 global:
   enabled: true
+  # Our image is a private GHCR package; see external-secret-ghcr.yaml.
+  imagePullSecrets:
+    - name: ghcr-openbao
 injector:
   # OpenBao Agent Injector unused (ESO is the only consumer). Mirrors Vault setup.
   enabled: false
@@ -22,10 +25,14 @@ server:
     storageClass: longhorn
     accessMode: ReadWriteOnce
     annotations: {}
+  # Our build of OpenBao: https://github.com/Vanguard-Enterprise/openbao
+  # (upstream's image with our binary; see .github/vng/README.md there).
+  # The StatefulSet is OnDelete: pods take a new tag only when deleted, one
+  # standby at a time and the leader last (see the OpenBao runbook in home).
   image:
-    registry: "quay.io"
-    repository: "openbao/openbao"
-    tag: "2.7.2"
+    registry: "ghcr.io"
+    repository: "vanguard-enterprise/openbao"
+    tag: "2.7.3-vng.1"
   readinessProbe:
     enabled: false
     path: "/v1/sys/health?standbyok=true&sealedcode=204&uninitcode=204"

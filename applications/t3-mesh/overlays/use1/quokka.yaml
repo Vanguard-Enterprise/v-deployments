@@ -1,0 +1,43 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: quokka
+spec:
+  secretName: t3-tls-quokka
+  issuerRef:
+    name: letsencrypt-production
+    kind: ClusterIssuer
+  dnsNames:
+    - quokka.intra.vngenterprise.com
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+---
+# Copies the certificate to OpenBao kv/t3-mesh/certs/quokka, where only quokka's
+# AppRole can read it. Deleting this removes the entry, which unlinks quokka
+# from every other box.
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: quokka
+spec:
+  refreshInterval: 1h
+  deletionPolicy: Delete
+  secretStoreRefs:
+    - name: vault-backend
+      kind: ClusterSecretStore
+  selector:
+    secret:
+      name: t3-tls-quokka
+  data:
+    - match:
+        secretKey: tls.crt
+        remoteRef:
+          remoteKey: t3-mesh/certs/quokka
+          property: tls.crt
+    - match:
+        secretKey: tls.key
+        remoteRef:
+          remoteKey: t3-mesh/certs/quokka
+          property: tls.key

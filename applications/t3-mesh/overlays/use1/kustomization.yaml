@@ -1,0 +1,14 @@
+# T3 Code HTTPS certificates for the boxes in the T3 mesh, one per box.
+# The list of boxes here IS the mesh membership: each box's t3-mesh timer
+# lists kv/t3-mesh/certs/ to find its peers, links new ones and unlinks
+# removed ones. Add or remove a box with home's infra/t3-mesh/box.sh, which
+# also edits this list. See home docs/platform/t3-mesh.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: t3-mesh
+resources:
+  - namespace.yaml
+  - pickle.yaml
+  - quokka.yaml
+  - gumbo.yaml
+  - vanguard-al912.yaml

@@ -5,6 +5,7 @@ resources:
   - servicemonitor.yaml
   - openbao.vngenterprise.com.yaml
   - break-glass-sa.yaml
+  - external-secret-ghcr.yaml
 helmCharts:
   - name: openbao
     version: "0.30.6"

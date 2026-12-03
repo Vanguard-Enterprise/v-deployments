@@ -5,4 +5,4 @@ resources:
 images:
   - name: ghcr.io/vanguard-enterprise/ashlynn
     newTag: main
-    digest: sha256:0550419a552266814a97cd79443f5b708880ed41d42abfd9630c04be219ec6cb
+    digest: sha256:40f88b0f834663d7cad22014aae7c2e6b418a6878a5c7929b25960fbd15c9a63

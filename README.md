@@ -44,6 +44,7 @@ runbooks in `docs/`, Talos patches, OpenBao bootstrap and workstation scripts in
 | rooted-in-pages | ![rooted-in-pages](https://argocd.vngenterprise.com/api/badge?name=rooted-in-pages) |
 | routeguard | ![routeguard](https://argocd.vngenterprise.com/api/badge?name=routeguard) |
 | smtp-relay | ![smtp-relay](https://argocd.vngenterprise.com/api/badge?name=smtp-relay) |
+| t3-mesh | ![t3-mesh](https://argocd.vngenterprise.com/api/badge?name=t3-mesh) |
 | traefik | ![traefik](https://argocd.vngenterprise.com/api/badge?name=traefik) |
 | traefik-internal | ![traefik-internal](https://argocd.vngenterprise.com/api/badge?name=traefik-internal) |
 | use1 | ![use1](https://argocd.vngenterprise.com/api/badge?name=use1) |

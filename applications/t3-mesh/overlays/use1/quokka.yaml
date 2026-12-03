@@ -31,13 +31,8 @@ spec:
     secret:
       name: t3-tls-quokka
   data:
+    # The whole secret (tls.crt, tls.key, ca.crt) as one entry. Two
+    # property pushes to one entry overwrite each other.
     - match:
-        secretKey: tls.crt
         remoteRef:
           remoteKey: t3-mesh/certs/quokka
-          property: tls.crt
-    - match:
-        secretKey: tls.key
-        remoteRef:
-          remoteKey: t3-mesh/certs/quokka
-          property: tls.key

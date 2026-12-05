@@ -23,9 +23,12 @@ metadata:
   name: gumbo
 spec:
   refreshInterval: 10m
-  # None until OpenBao lets External Secrets delete kv/data/t3-mesh/certs/*.
-  # With Delete it keeps failing to remove the entry pushed before the bundle
-  # property (a 403), which marks this PushSecret Degraded.
+  # Temporarily None, so deleting this PushSecret leaves the OpenBao entry.
+  # Its status still lists the push from before the bundle property, which is
+  # the same OpenBao key as the live certificate. With Delete, ESO tries to
+  # delete that key on every sync: OpenBao denies it today (403, Degraded),
+  # and if allowed it would wipe the certificate it just pushed. Go back to
+  # Delete only once status.syncedPushSecrets lists just .../bundle.
   deletionPolicy: None
   secretStoreRefs:
     - name: vault-backend

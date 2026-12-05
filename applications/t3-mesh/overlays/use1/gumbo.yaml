@@ -23,7 +23,13 @@ metadata:
   name: gumbo
 spec:
   refreshInterval: 10m
-  deletionPolicy: Delete
+  # Temporarily None, so deleting this PushSecret leaves the OpenBao entry.
+  # Its status still lists the push from before the bundle property, which is
+  # the same OpenBao key as the live certificate. With Delete, ESO tries to
+  # delete that key on every sync: OpenBao denies it today (403, Degraded),
+  # and if allowed it would wipe the certificate it just pushed. Go back to
+  # Delete only once status.syncedPushSecrets lists just .../bundle.
+  deletionPolicy: None
   secretStoreRefs:
     - name: vault-backend
       kind: ClusterSecretStore

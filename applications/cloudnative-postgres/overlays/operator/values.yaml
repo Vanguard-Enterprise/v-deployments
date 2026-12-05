@@ -17,3 +17,10 @@ resources:
     memory: 160Mi
   limits:
     memory: 512Mi
+config:
+  data:
+    # Every cluster here runs one instance, so a rolling instance-manager
+    # update after an operator upgrade restarts each database at once. In-place
+    # updates swap the manager binary inside the running pod instead. Image
+    # (PostgreSQL) changes still restart the pod.
+    ENABLE_INSTANCE_MANAGER_INPLACE_UPDATES: "true"

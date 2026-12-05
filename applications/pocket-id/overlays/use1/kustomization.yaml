@@ -13,4 +13,4 @@ resources:
   - ingress.yaml
 images:
   - name: ghcr.io/pocket-id/pocket-id
-    newTag: v2.19.2-distroless
+    newTag: v2.19.3-distroless

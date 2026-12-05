@@ -42,7 +42,7 @@ spec:
       initContainers:
         # Seed the writable config on the PVC on first start only.
         - name: seed-config
-          image: docker.io/eceasy/cli-proxy-api:v8.1.8
+          image: docker.io/eceasy/cli-proxy-api:v8.1.16
           command:
             - sh
             - -eu
@@ -82,7 +82,7 @@ spec:
               memory: 64Mi
       containers:
         - name: cliproxy
-          image: docker.io/eceasy/cli-proxy-api:v8.1.8
+          image: docker.io/eceasy/cli-proxy-api:v8.1.16
           command: ["/CLIProxyAPI/CLIProxyAPI", "-config", "/data/config.yaml"]
           workingDir: /data
           ports:

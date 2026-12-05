@@ -23,7 +23,10 @@ metadata:
   name: pickle
 spec:
   refreshInterval: 10m
-  deletionPolicy: Delete
+  # None until OpenBao lets External Secrets delete kv/data/t3-mesh/certs/*.
+  # With Delete it keeps failing to remove the entry pushed before the bundle
+  # property (a 403), which marks this PushSecret Degraded.
+  deletionPolicy: None
   secretStoreRefs:
     - name: vault-backend
       kind: ClusterSecretStore

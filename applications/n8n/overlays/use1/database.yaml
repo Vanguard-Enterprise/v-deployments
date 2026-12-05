@@ -13,7 +13,7 @@ spec:
   instances: 1
   # Single instance: the operator PDB would block every node drain forever.
   enablePDB: false
-  imageName: ghcr.io/cloudnative-pg/postgresql:18.1-system-trixie
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie
   bootstrap:
     initdb:
       database: n8n

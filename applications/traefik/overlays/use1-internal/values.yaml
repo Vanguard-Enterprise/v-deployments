@@ -93,10 +93,8 @@ rbac:
   enabled: true
 service:
   enabled: true
-  type: LoadBalancer
   annotations: {}
   labels: {}
   spec:
+    type: LoadBalancer
     loadBalancerIP: 10.1.50.176
-  loadBalancerSourceRanges: []
-  externalIPs: []

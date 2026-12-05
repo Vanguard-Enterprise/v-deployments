@@ -106,14 +106,12 @@ rbac:
   enabled: true
 service:
   enabled: true
-  type: LoadBalancer
   annotations: {}
   labels: {}
   spec:
+    type: LoadBalancer
     loadBalancerIP: 10.1.50.175
     # Preserve the real client (Cloudflare edge) source IP up to the Traefik pod.
     # Required for forwardedHeaders.trustedIPs (real client IP) and the
     # Cloudflare-only ipAllowList to see a CF address instead of a SNAT'd node IP.
     externalTrafficPolicy: Local
-  loadBalancerSourceRanges: []
-  externalIPs: []

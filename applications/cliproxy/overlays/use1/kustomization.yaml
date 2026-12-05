@@ -17,4 +17,4 @@ configMapGenerator:
       - oauth2-proxy-config.yaml
 images:
   - name: docker.io/eceasy/cli-proxy-api
-    newTag: v8.1.8
+    newTag: v8.1.16

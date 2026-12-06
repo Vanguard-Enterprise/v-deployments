@@ -29,7 +29,8 @@ spec:
     size: 10Gi
     # One Longhorn replica per volume: Postgres already keeps three copies
     # (one per instance), so Longhorn's second copy would only triple the disk
-    # used. Longhorn moves the replica off a draining node instead of blocking.
+    # used. A node drain waits while Longhorn copies the replica to another
+    # node (nodeDrainPolicy), then carries on.
     storageClass: longhorn-single
   resources:
     requests:

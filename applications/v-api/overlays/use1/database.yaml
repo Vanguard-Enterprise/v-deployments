@@ -27,7 +27,10 @@ spec:
       owner: vanguard
   storage:
     size: 10Gi
-    storageClass: longhorn
+    # One Longhorn replica per volume: Postgres already keeps three copies
+    # (one per instance), so Longhorn's second copy would only triple the disk
+    # used. Longhorn moves the replica off a draining node instead of blocking.
+    storageClass: longhorn-single
   resources:
     requests:
       cpu: 50m

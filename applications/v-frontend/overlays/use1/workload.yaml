@@ -112,6 +112,9 @@ metadata:
   name: v-frontend
 spec:
   minAvailable: 2
+  # Pods that are running but not ready (for example while the database is
+  # down) can still be evicted, so they never hold up a node drain.
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       app.kubernetes.io/name: v-frontend

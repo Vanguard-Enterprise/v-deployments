@@ -55,6 +55,13 @@ config:
     # Nothing is trusted by address: every client must log in, including localhost.
     mynetworks: 127.0.0.0/8
 
+    # ---- TLS key exchange (both directions) ----
+    # Offer the hybrid post-quantum group first. Postfix's default list stops at
+    # X25519, so without this every STARTTLS session uses classical key exchange
+    # only. The image's OpenSSL (3.5, Debian trixie) supports X25519MLKEM768;
+    # Postfix skips any group its OpenSSL does not know.
+    tls_eecdh_auto_curves: "X25519MLKEM768 X25519 prime256v1 secp384r1"
+
     # ---- inbound (apps -> relay) ----
     smtpd_tls_security_level: encrypt
     smtpd_tls_auth_only: "yes"

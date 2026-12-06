@@ -1,0 +1,25 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: netbird-only
+spec:
+  # Only accept requests from NetBird users, not from the plain LAN. NetBird's
+  # routing peers run as pods in namespace netbird-client and masquerade, so a
+  # NetBird user reaches traefik-internal from a routing peer's address in the
+  # Cilium pod CIDR (10.245.0.0/16). LAN clients are meant to keep their own
+  # 10.1.0.0/16 address and be rejected. ipAllowList without ipStrategy matches
+  # RemoteAddr, the L4 source Traefik sees (same reasoning as the cloudflare-only
+  # middlewares in n8n and argocd-metrics).
+  #
+  # This range also admits any in-cluster pod. Cilium policy limits which pods
+  # can reach Traefik at all.
+  #
+  # CAVEAT: the LAN half only holds if traefik-internal preserves the client
+  # address, which needs externalTrafficPolicy: Local on its Service (as the
+  # external Traefik has). As of 2026-12-06 traefik-internal still uses Cluster,
+  # so kube-proxy SNATs LAN clients to a node address in the pod CIDR (see
+  # applications/smtp-relay/overlays/use1/networkpolicy.yaml) and they pass
+  # this list too. Switch traefik-internal to Local before relying on it.
+  ipAllowList:
+    sourceRange:
+      - 10.245.0.0/16

@@ -1,0 +1,117 @@
+# The public site at www.vngenterprise.com (Next.js standalone server).
+# Rolling updates never drop below the full replica count: a new pod must be
+# ready for minReadySeconds before an old one stops, and each old pod sleeps in
+# preStop so Traefik removes it from its endpoints before the server exits.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: v-frontend
+  labels:
+    app.kubernetes.io/name: v-frontend
+spec:
+  replicas: 3
+  minReadySeconds: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: v-frontend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: v-frontend
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      imagePullSecrets:
+        - name: github-pull-secret
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      # One replica per worker where possible. Soft, so a drained or full node
+      # never blocks a rollout; the PodDisruptionBudget below guards drains.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: v-frontend
+          matchLabelKeys:
+            - pod-template-hash
+      containers:
+        - name: web
+          image: ghcr.io/vanguard-enterprise/v-frontend # tag set in kustomization.yaml
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: NEXT_TELEMETRY_DISABLED
+              value: "1"
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          lifecycle:
+            # Native sleep action: no binary needed in the image.
+            preStop:
+              sleep:
+                seconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: next-cache
+              mountPath: /app/.next/cache
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 25m
+              memory: 128Mi
+            limits:
+              memory: 384Mi
+      volumes:
+        - name: next-cache
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: v-frontend
+spec:
+  selector:
+    app.kubernetes.io/name: v-frontend
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: v-frontend
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: v-frontend

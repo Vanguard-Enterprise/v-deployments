@@ -1,0 +1,52 @@
+# Default-deny (ingress AND egress) for the v-frontend namespace, plus every allow
+# the site needs.
+#
+# The default-deny and ALL of its allows live in this ONE file so a single
+# apply/delete flips the namespace atomically. Never split them across files.
+#   Watch:    hubble observe --verdict DROPPED --namespace v-frontend --follow
+#   Rollback: kubectl -n v-frontend delete ciliumnetworkpolicy v-frontend-netpol
+#             (and disable Argo self-heal first, or it comes straight back)
+#
+# WHAT THIS ALLOWS
+#   Ingress: the node (kubelet probes on /healthz) and Traefik on :3000.
+#   Egress: cluster DNS only.
+#
+# The landing page calls nothing yet, so it has no other egress. When it starts
+# calling v-api (or anything else) from the server, that needs a rule here,
+# for example toEndpoints io.kubernetes.pod.namespace: v-api on :8080, plus the
+# matching ingress allow in applications/v-api/overlays/use1/networkpolicy.yaml.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: v-frontend-netpol
+spec:
+  description: "Default-deny both directions for v-frontend with its allow set."
+  endpointSelector: {}
+  enableDefaultDeny:
+    ingress: true
+    egress: true
+  ingress:
+    # Kubelet probes.
+    - fromEntities:
+        - host
+        - remote-node
+    # The www.vngenterprise.com and vngenterprise.com IngressRoutes. Matches both
+    # Traefik deployments; only the external one has a route here.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: traefik
+            app.kubernetes.io/name: traefik
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
+  egress:
+    # Cluster DNS.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY

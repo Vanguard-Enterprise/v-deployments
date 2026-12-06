@@ -1,0 +1,119 @@
+# The public API at api.vngenterprise.com (Rust). Same rollout shape as
+# v-frontend: a new pod must be ready for minReadySeconds before an old one
+# stops, and each old pod sleeps in preStop so Traefik removes it from its
+# endpoints before the server exits.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: v-api
+  labels:
+    app.kubernetes.io/name: v-api
+spec:
+  replicas: 3
+  minReadySeconds: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: v-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: v-api
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      imagePullSecrets:
+        - name: github-pull-secret
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      # One replica per worker where possible. Soft, so a drained or full node
+      # never blocks a rollout; the PodDisruptionBudget below guards drains.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: v-api
+          matchLabelKeys:
+            - pod-template-hash
+      containers:
+        - name: api
+          image: ghcr.io/vanguard-enterprise/v-api # tag set in kustomization.yaml
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # Written by CNPG for the v-api-db owner (database.yaml).
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: v-api-db-app
+                  key: uri
+            - name: RUST_LOG
+              value: info
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          lifecycle:
+            # Native sleep action: no binary needed in the image.
+            preStop:
+              sleep:
+                seconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 256Mi
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: v-api
+spec:
+  selector:
+    app.kubernetes.io/name: v-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: v-api
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: v-api

@@ -1,0 +1,93 @@
+# Default-deny (ingress AND egress) for the v-api namespace, plus every allow
+# the API and its database need.
+#
+# The default-deny and ALL of its allows live in this ONE file so a single
+# apply/delete flips the namespace atomically. Never split them across files.
+#   Watch:    hubble observe --verdict DROPPED --namespace v-api --follow
+#   Rollback: kubectl -n v-api delete ciliumnetworkpolicy v-api-netpol
+#             (and disable Argo self-heal first, or it comes straight back)
+#
+# WHAT THIS ALLOWS
+#   Ingress: the node (kubelet probes on the API, CNPG instance-manager checks);
+#     Traefik on :8080; the cnpg-operator; alloy-metrics for the PodMonitor scrape
+#     (:9187); and intra-namespace (v-api -> v-api-db on :5432, and streaming
+#     replication between the three instances).
+#   Egress: cluster DNS; the kube-apiserver (the CNPG instance manager watches its
+#     Cluster and writes status); and intra-namespace.
+#
+# The API itself calls nothing outside the namespace. A new outbound call (a
+# third-party API, email through smtp-relay) needs a rule here.
+#
+# BACKUPS: none yet (see database.yaml). Turning on barman needs a toFQDNs rule
+# for the Wasabi endpoint, like pocket-id's, AND the L7 `rules: dns` block on the
+# DNS rule below, without which toFQDNs silently matches nothing.
+#
+# TALOS NOTE: the apiserver runs hostNetwork on the control planes. If Hubble shows
+# apiserver drops, add `remote-node` to the kube-apiserver rule, nothing wider.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: v-api-netpol
+spec:
+  description: "Default-deny both directions for v-api with the API and CNPG allow set."
+  endpointSelector: {}
+  enableDefaultDeny:
+    ingress: true
+    egress: true
+  ingress:
+    # Kubelet probes (:8080 on the API, :8000 on the CNPG instance manager).
+    - fromEntities:
+        - host
+        - remote-node
+    # The api.vngenterprise.com IngressRoute. Matches both Traefik deployments;
+    # only the external one has a route here.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: traefik
+            app.kubernetes.io/name: traefik
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    # The CNPG operator manages the instances. Port-unconstrained: its ports are an
+    # operator implementation detail, not a contract.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: cnpg-operator
+    # v-api -> v-api-db on :5432, plus replication between the instances.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: v-api
+    # PodMonitor scrape of the CNPG postgres exporter.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: alloy-metrics
+      toPorts:
+        - ports:
+            - port: "9187"
+              protocol: TCP
+  egress:
+    # Cluster DNS.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+    # CNPG instance manager -> apiserver. 443 is the kubernetes.default ClusterIP
+    # port, 6443 the real port kube-proxy DNATs to.
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+            - port: "6443"
+              protocol: TCP
+    # Intra-namespace: the API to its database, and replication.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: v-api
+    # Room for the barman WAL archive and base backups to Wasabi (see the header).

@@ -1,0 +1,26 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: v-frontend
+  namespace: argocd
+  annotations:
+    argocd-image-updater.argoproj.io/image-list: v-frontend=ghcr.io/vanguard-enterprise/v-frontend
+    argocd-image-updater.argoproj.io/v-frontend.update-strategy: newest-build
+    argocd-image-updater.argoproj.io/v-frontend.allow-tags: regexp:^sha-[0-9a-f]{40}$
+    argocd-image-updater.argoproj.io/v-frontend.pull-secret: pullsecret:argocd/ghcr-image-updater
+    argocd-image-updater.argoproj.io/write-back-method: git:secret:argocd/argocd-image-updater-git
+    argocd-image-updater.argoproj.io/write-back-target: kustomization
+    argocd-image-updater.argoproj.io/git-branch: main
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Vanguard-Enterprise/v-deployments
+    path: applications/v-frontend/overlays/use1
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: v-frontend
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

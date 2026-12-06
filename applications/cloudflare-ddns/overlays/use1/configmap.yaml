@@ -19,6 +19,8 @@ data:
         { "zone_name": "vngenterprise.com", "record_name": "id.vngenterprise.com", "ttl": 1, "proxied": true },
         { "zone_name": "vngenterprise.com", "record_name": "n8n.vngenterprise.com", "ttl": 1, "proxied": true },
         { "zone_name": "vngenterprise.com", "record_name": "argocd.vngenterprise.com", "ttl": 1, "proxied": true },
+        { "zone_name": "vngenterprise.com", "record_name": "www.vngenterprise.com", "ttl": 1, "proxied": true },
+        { "zone_name": "vngenterprise.com", "record_name": "api.vngenterprise.com", "ttl": 1, "proxied": true },
         { "zone_name": "vngenterprise.com", "record_name": "dev.vngenterprise.com", "ttl": 1, "proxied": false },
         { "zone_name": "vngenterprise.com", "record_name": "*.dev.vngenterprise.com", "ttl": 1, "proxied": false }
       ]

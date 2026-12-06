@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: v-frontend
+resources:
+  - namespace.yaml
+  - networkpolicy.yaml
+  - external-secret-github-pull.yaml
+  - workload.yaml
+  - middleware.yaml
+  - ingress.yaml
+images:
+  - name: ghcr.io/vanguard-enterprise/v-frontend
+    newTag: sha-212a46980bb5d2f9791ac2c03208c893c47d761d

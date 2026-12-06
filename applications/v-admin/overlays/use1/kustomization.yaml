@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: v-admin
+resources:
+  - namespace.yaml
+  - networkpolicy.yaml
+  - external-secret-github-pull.yaml
+  - workload.yaml
+  - ingress.yaml
+images:
+  - name: ghcr.io/vanguard-enterprise/v-admin
+    newTag: sha-3deeee28888eadd484c9fb50fcd502058a899726

@@ -48,4 +48,7 @@ runbooks in `docs/`, Talos patches, OpenBao bootstrap and workstation scripts in
 | traefik | ![traefik](https://argocd.vngenterprise.com/api/badge?name=traefik) |
 | traefik-internal | ![traefik-internal](https://argocd.vngenterprise.com/api/badge?name=traefik-internal) |
 | use1 | ![use1](https://argocd.vngenterprise.com/api/badge?name=use1) |
+| v-admin | ![v-admin](https://argocd.vngenterprise.com/api/badge?name=v-admin) |
+| v-api | ![v-api](https://argocd.vngenterprise.com/api/badge?name=v-api) |
+| v-frontend | ![v-frontend](https://argocd.vngenterprise.com/api/badge?name=v-frontend) |
 | vanguard-nexus | ![vanguard-nexus](https://argocd.vngenterprise.com/api/badge?name=vanguard-nexus) |

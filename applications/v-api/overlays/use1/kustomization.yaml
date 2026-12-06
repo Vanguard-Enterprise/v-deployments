@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: v-api
+resources:
+  - namespace.yaml
+  - networkpolicy.yaml
+  - database.yaml
+  - podmonitor.yaml
+  - external-secret-github-pull.yaml
+  - workload.yaml
+  - middleware.yaml
+  - ingress.yaml
+images:
+  - name: ghcr.io/vanguard-enterprise/v-api
+    newTag: sha-572c71bbd624254d8ba1bf6a387536600be3dc79

@@ -1,0 +1,52 @@
+# Default-deny (ingress AND egress) for the v-admin namespace, plus every allow
+# the admin site needs.
+#
+# The default-deny and ALL of its allows live in this ONE file so a single
+# apply/delete flips the namespace atomically. Never split them across files.
+#   Watch:    hubble observe --verdict DROPPED --namespace v-admin --follow
+#   Rollback: kubectl -n v-admin delete ciliumnetworkpolicy v-admin-netpol
+#             (and disable Argo self-heal first, or it comes straight back)
+#
+# WHAT THIS ALLOWS
+#   Ingress: the node (kubelet probes on /healthz) and Traefik on :3000. The
+#     route is on the internal Traefik only (ingress.yaml).
+#   Egress: cluster DNS only.
+#
+# The admin site calls nothing yet. When it starts calling v-api (or anything
+# else) from the server, that needs a rule here, plus the matching ingress allow
+# in applications/v-api/overlays/use1/networkpolicy.yaml.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: v-admin-netpol
+spec:
+  description: "Default-deny both directions for v-admin with its allow set."
+  endpointSelector: {}
+  enableDefaultDeny:
+    ingress: true
+    egress: true
+  ingress:
+    # Kubelet probes.
+    - fromEntities:
+        - host
+        - remote-node
+    # The admin.vngenterprise.com IngressRoute. Matches both Traefik deployments;
+    # only the internal one has a route here.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: traefik
+            app.kubernetes.io/name: traefik
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
+  egress:
+    # Cluster DNS.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY

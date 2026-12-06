@@ -5,8 +5,9 @@ metadata:
   namespace: cloudflare-ddns
 data:
   # Add the Cloudflare records you want pinned to the cluster's current public IPv4.
+  # A missing record is created. Records are proxied unless "proxied": false.
   # Example item:
-  # { "zone_name": "vngenterprise.com", "record_name": "grafana.vngenterprise.com", "ttl": 1, "proxied": false }
+  # { "zone_name": "vngenterprise.com", "record_name": "grafana.vngenterprise.com", "ttl": 1 }
   records.json: |
     {
       "records": [
@@ -19,6 +20,9 @@ data:
         { "zone_name": "vngenterprise.com", "record_name": "id.vngenterprise.com", "ttl": 1, "proxied": true },
         { "zone_name": "vngenterprise.com", "record_name": "n8n.vngenterprise.com", "ttl": 1, "proxied": true },
         { "zone_name": "vngenterprise.com", "record_name": "argocd.vngenterprise.com", "ttl": 1, "proxied": true },
+        { "zone_name": "vngenterprise.com", "record_name": "vngenterprise.com", "ttl": 1, "proxied": true },
+        { "zone_name": "vngenterprise.com", "record_name": "www.vngenterprise.com", "ttl": 1, "proxied": true },
+        { "zone_name": "vngenterprise.com", "record_name": "api.vngenterprise.com", "ttl": 1, "proxied": true },
         { "zone_name": "vngenterprise.com", "record_name": "dev.vngenterprise.com", "ttl": 1, "proxied": false },
         { "zone_name": "vngenterprise.com", "record_name": "*.dev.vngenterprise.com", "ttl": 1, "proxied": false }
       ]
@@ -115,7 +119,7 @@ data:
         record_name = record.get("record_name")
         record_type = record.get("type", "A")
         ttl = int(record.get("ttl", 1))
-        proxied = bool(record.get("proxied", False))
+        proxied = bool(record.get("proxied", True))
         if not zone_name or not record_name:
             fail(f"Each record needs zone_name and record_name: {record}")
         if record_type != "A":

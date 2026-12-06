@@ -1,0 +1,40 @@
+# v-api's database. Three instances, one per worker (required anti-affinity), so
+# a node loss or drain promotes a replica instead of stopping the database.
+# Unlike the single-instance clusters, the operator's default PDBs stay on: with
+# replicas to fail over to, they let drains proceed one instance at a time.
+#
+# NO BACKUPS YET. Nothing is archived (no WAL archive, no base backups) until the
+# owner sets them up. When they do, add a backup block like pocket-id-db's
+# (barman to a Wasabi bucket), its credentials ExternalSecret, and the Wasabi
+# egress rule that networkpolicy.yaml leaves room for.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: v-api-db
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  instances: 3
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
+  bootstrap:
+    initdb:
+      database: vanguard
+      owner: vanguard
+  storage:
+    size: 10Gi
+    # One Longhorn replica per volume: Postgres already keeps three copies
+    # (one per instance), so Longhorn's second copy would only triple the disk
+    # used. A node drain waits while Longhorn copies the replica to another
+    # node (nodeDrainPolicy), then carries on.
+    storageClass: longhorn-single
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 1Gi

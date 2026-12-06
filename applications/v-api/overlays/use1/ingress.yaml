@@ -1,0 +1,22 @@
+# Public, through Cloudflare (proxied A record in cloudflare-ddns) to the external
+# Traefik. TLS comes from the default store (*.vngenterprise.com).
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: v-api
+  annotations:
+    kubernetes.io/ingress.class: traefik-external
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: Host(`api.vngenterprise.com`)
+      kind: Rule
+      middlewares:
+        - name: cloudflare-only
+      services:
+        - name: v-api
+          port: 8080
+  tls:
+    store:
+      name: default
+      namespace: traefik

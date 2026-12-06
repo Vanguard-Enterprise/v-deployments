@@ -13,4 +13,4 @@ images:
   - name: ghcr.io/vanguard-enterprise/cupboard-api
     newTag: sha-818fa9cb5daecba6de32b899b4bfc3de37e245b5
   - name: ghcr.io/vanguard-enterprise/cupboard-web
-    newTag: sha-818fa9cb5daecba6de32b899b4bfc3de37e245b5
+    newTag: sha-1932cfef4e113648fe41282c4f72b09a02986804

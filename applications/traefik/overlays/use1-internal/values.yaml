@@ -89,6 +89,19 @@ providers:
                   secure: true
                   httpOnly: true
                   sameSite: lax
+# With externalTrafficPolicy=Local (below), MetalLB answers for the VIP only
+# from nodes running a ready internal Traefik pod, so spread the replicas over
+# separate hosts. Soft (preferred) so it never blocks scheduling.
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/instance: traefik-internal-traefik
+
 rbac:
   enabled: true
 service:
@@ -98,3 +111,10 @@ service:
   spec:
     type: LoadBalancer
     loadBalancerIP: 10.1.50.176
+    # Keep the client's real source address up to the Traefik pod. With the
+    # default (Cluster), traffic that lands on a node without a Traefik pod is
+    # SNAT'd to that node's Cilium address (10.245.x), so a LAN client and a
+    # NetBird client look the same. With Local, LAN clients arrive as 10.1.x
+    # and NetBird clients as the routing peer pods (10.245.x, they masquerade),
+    # which is what the v-admin netbird-only ipAllowList relies on.
+    externalTrafficPolicy: Local

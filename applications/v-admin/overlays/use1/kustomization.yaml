@@ -6,7 +6,6 @@ resources:
   - networkpolicy.yaml
   - external-secret-github-pull.yaml
   - workload.yaml
-  - middleware.yaml
   - ingress.yaml
 images:
   - name: ghcr.io/vanguard-enterprise/v-admin

@@ -8,8 +8,8 @@
 #             (and disable Argo self-heal first, or it comes straight back)
 #
 # WHAT THIS ALLOWS
-#   Ingress: the node (kubelet probes on /healthz) and Traefik on :3000. Who may
-#     reach Traefik's route is decided by the netbird-only middleware.
+#   Ingress: the node (kubelet probes on /healthz) and Traefik on :3000. The
+#     route is on the internal Traefik only (ingress.yaml).
 #   Egress: cluster DNS only.
 #
 # The admin site calls nothing yet. When it starts calling v-api (or anything

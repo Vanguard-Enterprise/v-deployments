@@ -1,5 +1,5 @@
 # The admin site at admin.vngenterprise.com (Next.js standalone server), reachable
-# over NetBird only (see middleware.yaml). Rolling updates never drop below the
+# from the LAN and NetBird (see ingress.yaml). Rolling updates never drop below the
 # full replica count: a new pod must be ready for minReadySeconds before an old
 # one stops, and each old pod sleeps in
 # preStop so Traefik removes it from its endpoints before the server exits.

@@ -21,7 +21,8 @@ spec:
   # clients into the pod CIDR and they pass. Switching it to Local first needs
   # kube-proxy's --cluster-cidr fixed (it still says the old 10.244.0.0/16,
   # while Cilium hands out 10.245.0.0/16); otherwise routing-peer traffic on a
-  # node without a Traefik pod is dropped. See v-deployments #118.
+  # node without a traefik-internal pod (not just any Traefik pod) is dropped.
+  # See v-deployments #118.
   ipAllowList:
     sourceRange:
       - 10.245.0.0/16

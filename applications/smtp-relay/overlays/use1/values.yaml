@@ -56,11 +56,13 @@ config:
     mynetworks: 127.0.0.0/8
 
     # ---- TLS key exchange (both directions) ----
-    # Offer the hybrid post-quantum group first. Postfix's default list stops at
-    # X25519, so without this every STARTTLS session uses classical key exchange
+    # Offer the hybrid post-quantum group first, then Postfix 3.10's default list
+    # (X25519 X448 prime256v1 secp384r1 secp521r1), which has no post-quantum
+    # group, so without this every STARTTLS session uses classical key exchange
     # only. The image's OpenSSL (3.5, Debian trixie) supports X25519MLKEM768;
-    # Postfix skips any group its OpenSSL does not know.
-    tls_eecdh_auto_curves: "X25519MLKEM768 X25519 prime256v1 secp384r1"
+    # Postfix skips any group its OpenSSL does not know. Newer Postfix releases
+    # add ML-KEM by default, so this can go after a future image upgrade.
+    tls_eecdh_auto_curves: "X25519MLKEM768 X25519 X448 prime256v1 secp384r1 secp521r1"
 
     # ---- inbound (apps -> relay) ----
     smtpd_tls_security_level: encrypt

@@ -10,4 +10,4 @@ resources:
   - ingress.yaml
 images:
   - name: ghcr.io/vanguard-enterprise/v-frontend
-    newTag: sha-212a46980bb5d2f9791ac2c03208c893c47d761d
+    newTag: sha-0deb5fe9b573bd88ba98895160d37f5a4706f39e

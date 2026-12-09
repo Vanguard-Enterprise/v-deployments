@@ -1,0 +1,18 @@
+# Cupboard staging on vng.bet (web at vng.bet, API at api.vng.bet). Intranet only:
+# the names resolve through NetBird DNS to the internal Traefik, with no public
+# records, so DNS-01 through Cloudflare is the only way to issue. Issued into the
+# cupboard-rebuild namespace so its IngressRoutes can use it through tls.secretName.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: vng-bet
+  namespace: cupboard-rebuild
+spec:
+  secretName: vng-bet-tls
+  issuerRef:
+    name: letsencrypt-production
+    kind: ClusterIssuer
+  commonName: "*.vng.bet"
+  dnsNames:
+    - "*.vng.bet"
+    - vng.bet

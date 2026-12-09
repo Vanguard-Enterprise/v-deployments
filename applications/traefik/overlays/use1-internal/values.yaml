@@ -39,6 +39,21 @@ ports:
     http:
       tls:
         enabled: true
+  # Home Assistant for the home LAN (Staff Wi-Fi), without NetBird: an
+  # entrypoint served only on its own address, 10.1.50.178 (the `homeassistant`
+  # service below), so the LAN can be let in to that address alone and still
+  # reaches none of the other internal hosts. The UniFi gateway's DNS answers
+  # ha.vngenterprise.com with it. NetBird peers keep using websecure on .176.
+  homeassistant:
+    port: 8444
+    expose:
+      default: false
+      homeassistant: true
+    exposedPort: 443
+    protocol: TCP
+    http:
+      tls:
+        enabled: true
   metrics:
     port: 9100
     expose:
@@ -98,3 +113,8 @@ service:
   spec:
     type: LoadBalancer
     loadBalancerIP: 10.1.50.176
+  additionalServices:
+    homeassistant:
+      spec:
+        type: LoadBalancer
+        loadBalancerIP: 10.1.50.178

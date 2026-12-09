@@ -1,5 +1,7 @@
-# ha.vngenterprise.com: Home Assistant, served by traefik-internal
-# (10.1.50.176), so it is reachable over NetBird only. The backend is the Home
+# ha.vngenterprise.com: Home Assistant, served by traefik-internal: over
+# NetBird on 10.1.50.176, and from the home LAN (Staff Wi-Fi, for the phone
+# app) on 10.1.50.178. Never from the internet; notifications go out through
+# Home Assistant Cloud. The backend is the Home
 # Assistant OS VM `home-assistant` (VM 2010 on pve1e) on the IoT VLAN. The UniFi
 # rule "Allow K8s Traefik to Home Assistant" lets the cluster reach it on port
 # 80 (HAOS 18 serves Core there; 8123 only redirects to it),
@@ -28,7 +30,8 @@ metadata:
     kubernetes.io/ingress.class: traefik-internal
 spec:
   entryPoints:
-    - websecure
+    - websecure      # 10.1.50.176, NetBird peers
+    - homeassistant  # 10.1.50.178, the home LAN (see values.yaml)
   routes:
     - match: Host(`ha.vngenterprise.com`)
       kind: Rule

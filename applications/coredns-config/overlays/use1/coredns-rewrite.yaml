@@ -1,6 +1,6 @@
 # Corefile body captured verbatim from kube-system/coredns on 2026-05-12
-# (cluster: use1) with one inserted rewrite directive that keeps in-cluster
-# netbird-client pods off the public Cloudflare path for netbird.vngenterprise.com.
+# (cluster: use1) with the rewrite directives below inserted, each explained by its
+# own comment. Keep all of them when re-capturing.
 # Re-capture and update this file before any CoreDNS upgrade that may
 # modify the default Corefile shape.
 apiVersion: v1

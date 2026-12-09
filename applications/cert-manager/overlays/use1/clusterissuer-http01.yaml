@@ -9,6 +9,9 @@
 # ingressClass and is NOT matched by the plain-Ingress provider, so it cannot be used here.
 # This requires internet:80 to reach the external LB (10.1.50.175) and the tenant domain's
 # DNS to be DNS-only (grey cloud) so the challenge is not intercepted by Cloudflare.
+# Each domain also needs a CoreDNS rewrite to traefik.traefik.svc.cluster.local
+# (applications/coredns-config), or cert-manager's in-cluster self-check hits the WAN IP,
+# which the gateway cannot hairpin back onto VLAN 50, and the Challenge stays pending.
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:

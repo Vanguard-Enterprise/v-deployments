@@ -1,6 +1,6 @@
 # Corefile body captured verbatim from kube-system/coredns on 2026-05-12
-# (cluster: use1) with one inserted rewrite directive that keeps in-cluster
-# netbird-client pods off the public Cloudflare path for netbird.vngenterprise.com.
+# (cluster: use1) with the rewrite directives below inserted, each explained by its
+# own comment. Keep all of them when re-capturing.
 # Re-capture and update this file before any CoreDNS upgrade that may
 # modify the default Corefile shape.
 apiVersion: v1
@@ -23,16 +23,6 @@ data:
         # Resolve it to the in-cluster Traefik service instead; the Host header
         # is unchanged so the existing IngressRoute still routes mgmt/signal/relay.
         rewrite name netbird.vngenterprise.com traefik.traefik.svc.cluster.local
-        # Phase 5 custom-domain HTTP-01 dry-run (store.vng.bet). The k8s nodes and
-        # the external Traefik LB (10.1.50.175) share subnet 10.1.50.0/24 (VLAN 50),
-        # so the gateway cannot NAT-reflect a pod hitting the public WAN IP back to
-        # the LB on the same subnet (asymmetric return -> timeout). That breaks
-        # cert-manager's in-cluster HTTP-01 self-check even though internet:80 -> LB
-        # is forwarded and LE's external validation works. Resolve the domain to the
-        # in-cluster Traefik service so the self-check stays on-subnet; the Host header
-        # is unchanged so the acme-solver Ingress still routes. Remove after the dry
-        # run, or generalize (per-domain automation) for production custom domains.
-        rewrite name store.vng.bet traefik.traefik.svc.cluster.local
         # Keep Grafana's server-side requests on the internal Traefik path.
         # The public record may be internal-only or may resolve to a WAN address
         # that the cluster cannot NAT-reflect to itself.

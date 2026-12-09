@@ -43,6 +43,12 @@ spec:
                   key: CUPBOARD_SECRET_KEY
             - name: CUPBOARD_WEB_ORIGINS
               value: https://vng.bet,https://cupboard-staging.vngenterprise.com
+            # The API's own origin: https, no path. An invalid value stops the API, and
+            # leaving it unset turns PayNow webhooks off. PayNow webhook subscription URLs
+            # are built from it. api.vng.bet is internal-only for now, so PayNow cannot
+            # deliver yet.
+            - name: CUPBOARD_API_ORIGIN
+              value: https://api.vng.bet
             # Wasabi bucket cupboard-staging-use1 (us-east-2). Wasabi user svc-cupboard holds
             # only the managed policy cupboard-staging-use1-rw.
             - name: CUPBOARD_S3_ENDPOINT

@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - pve1a.vngenterprise.com.yaml
   - pve1.vngenterprise.com.yaml
+  - ha.vngenterprise.com.yaml
 helmCharts:
   - name: traefik
     version: "42.4.3"

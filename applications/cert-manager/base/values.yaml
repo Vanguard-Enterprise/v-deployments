@@ -8,7 +8,7 @@ extraArgs:
 # Primary resolver is CoreDNS (kube-dns) so the HTTP-01 self-check can honor an
 # in-cluster split-horizon rewrite. A custom domain on the HTTP-01 issuers needs its
 # own CoreDNS rewrite to traefik.traefik.svc.cluster.local (coredns-config), because
-# the cluster cannot NAT-reflect its public IP on-subnet. DNS-01 self-checks
+# the gateway cannot NAT-reflect the domain's public IP back onto VLAN 50. DNS-01 self-checks
 # are unaffected: they use the explicit --dns01-recursive-nameservers flag above,
 # not the pod resolver. Public resolver kept as a fallback.
 podDnsPolicy: None

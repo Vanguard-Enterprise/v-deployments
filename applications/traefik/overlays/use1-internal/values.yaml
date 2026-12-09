@@ -35,7 +35,12 @@ resources:
     memory: 256Mi
 
 ports:
+  # web and websecure are the default entrypoints: a route that names none is
+  # served on them only, never on `homeassistant`, which the home LAN can reach.
+  web:
+    asDefault: true
   websecure:
+    asDefault: true
     http:
       tls:
         enabled: true

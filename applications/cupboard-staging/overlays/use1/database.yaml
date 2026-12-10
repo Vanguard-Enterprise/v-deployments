@@ -1,0 +1,73 @@
+# Cupboard staging's PostgreSQL, shaped like production: three instances, one
+# per worker (required anti-affinity), so a node loss or drain promotes a
+# replica instead of stopping the database. The operator's default PDBs stay
+# on: with replicas to fail over to, they let drains go one instance at a time.
+#
+# Synchronous replication waits for any one of the two standbys (quorum 1).
+# dataDurability "preferred" keeps writes going if both standbys are down
+# (for example during a rolling update or two drains at once), so staging
+# never blocks on a missing replica.
+#
+# The API connects through the PgBouncer Pooler in pooler.yaml, not to the
+# cupboard-db-rw Service directly.
+#
+# NO BARMAN BACKUPS YET. No Wasabi bucket or key exists for this database.
+# Until one does, Longhorn's default recurring jobs back each volume up to the
+# longhorn-use1 bucket (crash-consistent, no point-in-time recovery). To add
+# barman: create bucket cnpg-cupboard-staging-use1 (us-east-2) and a key
+# limited to it, store it in OpenBao kv/cupboard/staging/backup, add an
+# ExternalSecret like pocket-id's backup.yaml, confirm it is synced, then add
+# the backup block and a ScheduledBackup. The order matters: a failing
+# archive_command keeps WAL on the WAL volume until it fills. Also add the
+# Wasabi egress rule if networkpolicy.yaml ever restricts egress.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: cupboard-db
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  instances: 3
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
+  bootstrap:
+    initdb:
+      database: cupboard
+      owner: cupboard
+  postgresql:
+    synchronous:
+      method: any
+      number: 1
+      dataDurability: preferred
+    parameters:
+      # Each API process opens up to 30 connections (request pool 20,
+      # background pool 10, see workload.yaml). The pooler runs in session
+      # mode, so every client connection holds a server connection: two
+      # pooler pods at default_pool_size 40 can open 80. The rest is room for
+      # replication, the operator, monitoring and manual sessions.
+      max_connections: "150"
+      shared_buffers: 256MB
+      effective_cache_size: 768MB
+  # One Longhorn replica per volume: PostgreSQL already keeps three copies
+  # (one per instance), so a second Longhorn copy would only double the disk
+  # used. WAL has its own volume so a WAL backlog cannot fill the data volume.
+  # Caveats: while worker-03's Longhorn disk is below its free-space minimum,
+  # the volumes of the instance running there live on worker-01 or worker-02,
+  # so losing that worker stops two instances at once. longhorn-single deletes
+  # a volume with its PVC, and there is no barman backup yet (see the header).
+  storage:
+    size: 10Gi
+    storageClass: longhorn-single
+  walStorage:
+    size: 5Gi
+    storageClass: longhorn-single
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 1Gi

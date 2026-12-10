@@ -1,0 +1,30 @@
+# Alloy scrapes PodMonitors labelled instance: primary. The database instances
+# export on :9187, the PgBouncer poolers on :9127.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: cupboard-db-cnpg
+  labels:
+    instance: primary
+spec:
+  selector:
+    matchLabels:
+      cnpg.io/cluster: cupboard-db
+      cnpg.io/podRole: instance
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 60s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: cupboard-db-pooler
+  labels:
+    instance: primary
+spec:
+  selector:
+    matchLabels:
+      cnpg.io/poolerName: cupboard-db-pooler-rw
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 60s

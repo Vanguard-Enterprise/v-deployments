@@ -16,3 +16,12 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    # Certificates live in their apps' namespaces. When a Certificate lands
+    # before its namespace exists, the sync fails and auto-sync does not try the
+    # same revision again, so retry until the other app has created it.
+    retry:
+      limit: 10
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m

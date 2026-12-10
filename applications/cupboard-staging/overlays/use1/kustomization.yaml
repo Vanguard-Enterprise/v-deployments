@@ -14,6 +14,6 @@ resources:
   - ingress.yaml
 images:
   - name: ghcr.io/vanguard-enterprise/cupboard-api
-    newTag: sha-bcace4d34433a112de7b6fc23ecab8946d2210e2
+    newTag: main-20261210153412-e7d3cb898dfdfc81fe21b8f381dd91612cc73cbb
   - name: ghcr.io/vanguard-enterprise/cupboard-web
-    newTag: sha-d1f3326114552c04060aacba32ec3d8a50aeb12b
+    newTag: main-20261210153412-e7d3cb898dfdfc81fe21b8f381dd91612cc73cbb

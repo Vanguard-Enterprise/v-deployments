@@ -1,0 +1,113 @@
+# workspace.vngenterprise.com: Macro (macro-inc/macro), served by
+# traefik-internal on 10.1.50.176 to NetBird peers only. The backend is the
+# `workspace` VM (VM 8010 on pve1d, Apps VLAN 80, 10.1.80.10), which runs
+# Macro's own stack:
+#
+# - workspace.vngenterprise.com: Macro's HTTPS proxy (Caddy, port 8090), which
+#   serves the app, the API and the auth service under one origin. Its
+#   certificate is from Macro's development CA; traefik-internal skips backend
+#   verification (values.yaml).
+# - auth-workspace.vngenterprise.com: FusionAuth (HTTP, port 9011), whose
+#   hosted login pages send people on to Pocket ID.
+#
+# The UniFi policy "Allow K8s Traefik to Workspace" lets the cluster reach
+# 10.1.80.10 on TCP 8090 and 9011, and nothing else reaches the VM.
+# Setup: ~/home/infra/workspace/README.md.
+apiVersion: v1
+kind: Service
+metadata:
+  name: workspace-proxy
+  namespace: traefik
+spec:
+  type: ExternalName
+  externalName: 10.1.80.10
+  ports:
+    - name: https
+      port: 8090
+      protocol: TCP
+      targetPort: 8090
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: workspace-fusionauth
+  namespace: traefik
+spec:
+  type: ExternalName
+  externalName: 10.1.80.10
+  ports:
+    - name: http
+      port: 9011
+      protocol: TCP
+      targetPort: 9011
+---
+# Macro's local stack trusts these headers from its own services, and its
+# internal key is a fixed value in Macro's public repository. Removing them
+# here means no request from outside the VM can pass as an internal call.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: workspace-strip-internal-headers
+  namespace: traefik
+spec:
+  headers:
+    customRequestHeaders:
+      X-Internal-Auth-Key: ""
+      X-Internal-Macro-User-Id: ""
+      X-Internal-Macro-Organization-Id: ""
+      X-Internal-Fusionauth-User-Id: ""
+      X-Document-Storage-Service-Auth-Key: ""
+      X-Document-Storage-Service-User-Id: ""
+---
+# FusionAuth's API and admin console answer on the same port as its login
+# pages. Macro's services reach the API inside the VM, so nothing outside
+# needs it: these paths get 403.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: workspace-deny
+  namespace: traefik
+spec:
+  ipAllowList:
+    sourceRange:
+      - 127.0.0.1/32
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: workspace
+  namespace: traefik
+  annotations:
+    kubernetes.io/ingress.class: traefik-internal
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`workspace.vngenterprise.com`)
+      kind: Rule
+      middlewares:
+        - name: workspace-strip-internal-headers
+      services:
+        - name: workspace-proxy
+          port: 8090
+          scheme: https
+    - match: Host(`auth-workspace.vngenterprise.com`) && (PathPrefix(`/api`) || PathPrefix(`/admin`))
+      kind: Rule
+      middlewares:
+        - name: workspace-deny
+      services:
+        - name: workspace-fusionauth
+          port: 9011
+          scheme: http
+    - match: Host(`auth-workspace.vngenterprise.com`)
+      kind: Rule
+      middlewares:
+        - name: workspace-strip-internal-headers
+      services:
+        - name: workspace-fusionauth
+          port: 9011
+          scheme: http
+  tls:
+    store:
+      name: default
+      namespace: traefik

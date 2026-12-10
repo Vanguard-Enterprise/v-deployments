@@ -45,10 +45,12 @@ spec:
       dataDurability: preferred
     parameters:
       # Each API process opens up to 23 connections (request pool 15,
-      # background pool 8, see workload.yaml), and a rollout runs three. The pooler runs in session
-      # mode, so every client connection holds a server connection: two
-      # pooler pods at default_pool_size 70 can open 140. The rest is room for
-      # replication, the operator, monitoring and manual sessions.
+      # background pool 8, see workload.yaml), and a rollout runs three. The
+      # pooler runs in session mode, so every client connection holds a server
+      # connection: two pooler pods at default_pool_size 70 can open 140. The
+      # rest is room for replication, the operator, monitoring and manual
+      # sessions. Changing max_connections restarts the instances, standbys
+      # first.
       max_connections: "200"
       shared_buffers: 256MB
       effective_cache_size: 768MB
@@ -70,4 +72,5 @@ spec:
       cpu: 100m
       memory: 512Mi
     limits:
-      memory: 1Gi
+      # Up to 140 pooled backends beside 256MB of shared_buffers.
+      memory: 1536Mi

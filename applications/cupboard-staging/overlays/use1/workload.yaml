@@ -1,7 +1,7 @@
 # The Rust API. Two replicas spread across workers, rolled out like the web:
 # a new pod must be ready for minReadySeconds before an old one stops, and
-# each old pod sleeps in preStop so Traefik and the web pods' connections drop
-# it before the server exits. Background monitors claim their work in
+# each old pod sleeps in preStop so Traefik and new connections from the web
+# pods stop reaching it before the server exits. Background monitors claim their work in
 # PostgreSQL; the jobs that must run once (Discord gateways, Steam refreshes,
 # IP lookups) run only in the replica holding their row in background_leases,
 # and a stopping pod releases its leases for the next one.
@@ -26,7 +26,10 @@ spec:
         app: cupboard-api
     spec:
       automountServiceAccountToken: false
-      terminationGracePeriodSeconds: 30
+      # preStop (5s), draining requests, then stopping leased jobs and
+      # releasing their leases (bounded at 5s each) all fit, so a stopping pod
+      # hands its jobs over instead of leaving them until the lease runs out.
+      terminationGracePeriodSeconds: 45
       # One replica per worker where possible. Soft, so a drained or full node
       # never blocks a rollout; the PodDisruptionBudget below guards drains.
       topologySpreadConstraints:
@@ -69,9 +72,11 @@ spec:
                   key: password
             - name: DATABASE_URL
               value: postgres://$(DB_USER):$(DB_PASSWORD)@cupboard-db-pooler-rw:5432/cupboard?sslmode=require
-            # Up to 23 connections per process, 69 with the extra pod of a
-            # rollout; pooler.yaml and the database's max_connections are
-            # sized for this. Change replicas and all three together.
+            # Up to 23 connections per process, opened only as needed: 69 with
+            # the extra pod of a rollout, briefly 92 while an old pod still
+            # drains (PgBouncer queues those past its pool). pooler.yaml and the
+            # database's max_connections are sized for this. Change replicas
+            # and all three together.
             - name: CUPBOARD_DB_POOL_SIZE
               value: "15"
             - name: CUPBOARD_DB_BACKGROUND_POOL_SIZE

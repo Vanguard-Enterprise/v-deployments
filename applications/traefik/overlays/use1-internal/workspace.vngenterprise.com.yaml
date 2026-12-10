@@ -74,8 +74,27 @@ spec:
       X-Amz-Target: ""
       X-Amz-Security-Token: ""
 ---
+# Stored files are served on the app's own origin, and anyone who knows a key
+# can upload one. Sandboxing them stops an uploaded page from running as the
+# app.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: workspace-storage-response
+  namespace: traefik
+spec:
+  headers:
+    contentSecurityPolicy: sandbox
+    contentTypeNosniff: true
+---
 # Every rule allows only what the app needs; anything else matches no route
-# and gets 404, so a broken rule fails closed.
+# and gets 404, so a broken rule or a missing middleware fails closed.
+#
+# Macro's proxy (Caddy) matches paths ignoring case and resolves encoded dot
+# segments (..%2F) after Traefik has matched, so the exclusions ignore case and
+# every rule refuses dot segments, encoded or not. The proxy also answers any
+# Origin with credentials allowed, so the app routes accept requests only from
+# no Origin or our own.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -89,7 +108,7 @@ spec:
   routes:
     # The app, the API and the auth service. Not the storage paths, and never
     # /mailpit, which shows the login emails FusionAuth sends.
-    - match: Host(`workspace.vngenterprise.com`) && !PathPrefix(`/local-storage`) && !PathPrefix(`/static-file`) && !PathPrefix(`/mailpit`)
+    - match: Host(`workspace.vngenterprise.com`) && !PathRegexp(`(?i)^/(local-storage|static-file|mailpit)`) && !PathRegexp(`(?i)(/|%2F)\.\.?(/|%2F|$)`) && (!HeaderRegexp(`Origin`, `.+`) || Header(`Origin`, `https://workspace.vngenterprise.com`) || Header(`Origin`, `https://auth-workspace.vngenterprise.com`))
       kind: Rule
       middlewares:
         - name: workspace-strip-internal-headers
@@ -98,7 +117,7 @@ spec:
           port: 8090
           scheme: https
     # The static file service's own API, which checks the caller itself.
-    - match: Host(`workspace.vngenterprise.com`) && PathPrefix(`/static-file/api/`)
+    - match: Host(`workspace.vngenterprise.com`) && PathPrefix(`/static-file/api/`) && !PathRegexp(`(?i)(/|%2F)\.\.?(/|%2F|$)`) && (!HeaderRegexp(`Origin`, `.+`) || Header(`Origin`, `https://workspace.vngenterprise.com`) || Header(`Origin`, `https://auth-workspace.vngenterprise.com`))
       kind: Rule
       middlewares:
         - name: workspace-strip-internal-headers
@@ -107,22 +126,27 @@ spec:
           port: 8090
           scheme: https
     # Static file permalinks: reading one object, never a listing.
-    - match: Host(`workspace.vngenterprise.com`) && (Method(`GET`) || Method(`HEAD`)) && PathRegexp(`^/static-file/[A-Za-z0-9][^?]*[^/]$`) && !PathPrefix(`/static-file/internal`) && !PathPrefix(`/static-file/api`) && !QueryRegexp(`Action`, `.*`)
+    - match: Host(`workspace.vngenterprise.com`) && (Method(`GET`) || Method(`HEAD`)) && PathRegexp(`^/static-file/[A-Za-z0-9][^?]*[^/]$`) && !PathRegexp(`(?i)^/static-file/(api|internal)`) && !QueryRegexp(`Action`, `.*`) && !PathRegexp(`(?i)(/|%2F)\.\.?(/|%2F|$)`)
       kind: Rule
       middlewares:
         - name: workspace-strip-internal-headers
         - name: workspace-strip-aws-headers
+        - name: workspace-storage-response
       services:
         - name: workspace-proxy
           port: 8090
           scheme: https
-    # Document and attachment downloads and uploads: one object, with an S3
-    # presigned signature or a CDN-signed link, as the services hand them out.
-    - match: Host(`workspace.vngenterprise.com`) && (Method(`GET`) || Method(`HEAD`) || Method(`PUT`)) && PathRegexp(`^/local-storage/[a-z0-9][a-z0-9.-]*/[^?]*[^/]$`) && (QueryRegexp(`X-Amz-Credential`, `/s3/aws4_request$`) || QueryRegexp(`Key-Pair-Id`, `.+`)) && !QueryRegexp(`Action`, `.*`)
+    # Documents and attachments: reading one object (in local mode the
+    # services hand out plain or CDN-style links, which nothing verifies), and
+    # uploading one with a presigned S3 URL. LocalStack checks no signature, so
+    # anyone who knows an object's key can read or replace it; keys are random
+    # and only reach people through the app.
+    - match: Host(`workspace.vngenterprise.com`) && (Method(`GET`) || Method(`HEAD`) || (Method(`PUT`) && QueryRegexp(`X-Amz-Credential`, `/s3/aws4_request$`))) && PathRegexp(`^/local-storage/[a-z0-9][a-z0-9.-]*/[^?]*[^/]$`) && !QueryRegexp(`Action`, `.*`) && !PathRegexp(`(?i)(/|%2F)\.\.?(/|%2F|$)`)
       kind: Rule
       middlewares:
         - name: workspace-strip-internal-headers
         - name: workspace-strip-aws-headers
+        - name: workspace-storage-response
       services:
         - name: workspace-proxy
           port: 8090
@@ -130,7 +154,7 @@ spec:
     # FusionAuth's login pages. Its API and admin console use a fixed key
     # from Macro's public repository; Macro's services reach them inside the
     # VM, so they are left out of the rule itself.
-    - match: Host(`auth-workspace.vngenterprise.com`) && !PathPrefix(`/api`) && !PathPrefix(`/admin`)
+    - match: Host(`auth-workspace.vngenterprise.com`) && !PathRegexp(`(?i)^/(api|admin)`) && !PathRegexp(`(?i)(/|%2F)\.\.?(/|%2F|$)`)
       kind: Rule
       middlewares:
         - name: workspace-strip-internal-headers

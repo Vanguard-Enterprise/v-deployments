@@ -55,6 +55,10 @@ spec:
   # One Longhorn replica per volume: PostgreSQL already keeps three copies
   # (one per instance), so a second Longhorn copy would only double the disk
   # used. WAL has its own volume so a WAL backlog cannot fill the data volume.
+  # Caveats: while worker-03's Longhorn disk is below its free-space minimum,
+  # the volumes of the instance running there live on worker-01 or worker-02,
+  # so losing that worker stops two instances at once. longhorn-single deletes
+  # a volume with its PVC, and there is no barman backup yet (see the header).
   storage:
     size: 10Gi
     storageClass: longhorn-single

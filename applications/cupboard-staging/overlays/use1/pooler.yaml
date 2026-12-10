@@ -1,6 +1,7 @@
 # PgBouncer in front of the primary (cupboard-db-rw). The API's DATABASE_URL
-# points here, so a failover or switchover only moves the pooler's server
-# connections; the API keeps its client connections.
+# points here, so after a failover or switchover the pooler reconnects to the
+# new primary behind the same address. In session mode the API's open
+# connections are closed with their server connections, and sqlx opens new ones.
 #
 # Session mode, not transaction mode. The API (sqlx) relies on session state
 # in three places that transaction pooling would break: session

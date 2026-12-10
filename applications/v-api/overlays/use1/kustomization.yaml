@@ -11,5 +11,5 @@ resources:
   - middleware.yaml
   - ingress.yaml
 images:
-  - name: ghcr.io/vanguard-enterprise/v-api
-    newTag: sha-572c71bbd624254d8ba1bf6a387536600be3dc79
+  - name: ghcr.io/vanguard-enterprise/v/api
+    newTag: sha-63ba2cbbb370872140e4eaa80f8d56601bd924e3

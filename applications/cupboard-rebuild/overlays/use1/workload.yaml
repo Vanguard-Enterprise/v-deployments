@@ -73,10 +73,8 @@ spec:
             # base or state prefix is set. Steam only links to existing accounts.
             - name: CUPBOARD_SIGNIN_STEAM
               value: "1"
-            # This is the only copy holding the Discord bot's gateway connection.
-            # It does nothing until cupboard-discord exists.
-            - name: CUPBOARD_DISCORD_GATEWAY
-              value: "1"
+            # No Discord gateway: cupboard-staging holds the staging bot's only
+            # gateway connection now.
           # Each integration is all or nothing: its Secret holds every variable
           # it needs, and the API starts without it while the Secret is absent.
           envFrom:

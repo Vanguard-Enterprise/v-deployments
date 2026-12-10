@@ -1,0 +1,301 @@
+# The Rust API. ONE replica with Recreate, on purpose:
+# - Every process starts the Discord gateways when CUPBOARD_DISCORD_GATEWAY=1,
+#   with no coordination between processes, so two replicas would connect the
+#   staging bot twice and could answer each interaction twice. The other
+#   background monitors already claim their work in PostgreSQL (SKIP LOCKED,
+#   leases, advisory locks) and are safe to run in several processes.
+# - The IP data cache is a ReadWriteOnce volume.
+# Running more replicas needs a Cupboard change first: hold the gateways only
+# under a lease row in PostgreSQL (like enforcement's watch lease), then move
+# the IP data cache to an emptyDir. With one replica there is no PDB: one that
+# kept the pod would block every node drain.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cupboard-api
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: cupboard-api
+  template:
+    metadata:
+      labels:
+        app: cupboard-api
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      imagePullSecrets:
+        - name: github-pull-secret
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: ghcr.io/vanguard-enterprise/cupboard-api # tag set in kustomization.yaml
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # Through the PgBouncer pooler (pooler.yaml), as the cupboard
+            # owner that CNPG generates in cupboard-db-app. CNPG passwords are
+            # alphanumeric, so they need no URL encoding.
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: cupboard-db-app
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cupboard-db-app
+                  key: password
+            - name: DATABASE_URL
+              value: postgres://$(DB_USER):$(DB_PASSWORD)@cupboard-db-pooler-rw:5432/cupboard?sslmode=require
+            # Up to 30 connections per process; pooler.yaml and the database's
+            # max_connections are sized for this. Change all three together.
+            - name: CUPBOARD_DB_POOL_SIZE
+              value: "20"
+            - name: CUPBOARD_DB_BACKGROUND_POOL_SIZE
+              value: "10"
+            - name: CUPBOARD_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cupboard-encryption
+                  key: CUPBOARD_SECRET_KEY
+            # Browsers load the web app from vng.bet and call the API at
+            # api.vng.bet directly; the session cookie covers both hosts.
+            - name: CUPBOARD_WEB_ORIGINS
+              value: https://vng.bet
+            - name: CUPBOARD_SESSION_COOKIE_DOMAIN
+              value: vng.bet
+            # The API's own origin: https, no path. An invalid value stops the API, and
+            # leaving it unset turns PayNow webhooks off. PayNow webhook subscription URLs
+            # are built from it. api.vng.bet is internal-only for now, so PayNow cannot
+            # deliver yet.
+            - name: CUPBOARD_API_ORIGIN
+              value: https://api.vng.bet
+            # Wasabi bucket cupboard-staging-use1 (us-east-2), see secrets.yaml.
+            - name: CUPBOARD_S3_ENDPOINT
+              value: https://s3.us-east-2.wasabisys.com
+            - name: AWS_REGION
+              value: us-east-2
+            # Country and network lookups cache about 90 MB of public data here.
+            - name: CUPBOARD_IP_DATA_DIR
+              value: /var/cache/cupboard/ip-data
+            - name: CUPBOARD_CLICKHOUSE_URL
+              value: http://cupboard-clickhouse:8123
+            - name: CUPBOARD_CLICKHOUSE_USER
+              value: cupboard
+            - name: CUPBOARD_CLICKHOUSE_DATABASE
+              value: cupboard
+            - name: CUPBOARD_CLICKHOUSE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cupboard-clickhouse
+                  key: password
+            # Sign-in providers return to the page's own origin, so no redirect
+            # base or state prefix is set. Steam only links to existing accounts.
+            - name: CUPBOARD_SIGNIN_STEAM
+              value: "1"
+            # This is the only process holding the staging Discord bot's gateway
+            # connection (see the header). It does nothing until cupboard-discord exists.
+            - name: CUPBOARD_DISCORD_GATEWAY
+              value: "1"
+          # Each integration is all or nothing: its Secret holds every variable
+          # it needs, and the API starts without it while the Secret is absent.
+          envFrom:
+            - secretRef:
+                name: cupboard-storage
+            - secretRef:
+                name: cupboard-steam
+                optional: true
+            - secretRef:
+                name: cupboard-sign-in
+                optional: true
+            - secretRef:
+                name: cupboard-github
+                optional: true
+            - secretRef:
+                name: cupboard-discord
+                optional: true
+          startupProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: ip-data
+              mountPath: /var/cache/cupboard/ip-data
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+      volumes:
+        - name: ip-data
+          persistentVolumeClaim:
+            claimName: cupboard-ip-data
+---
+# Kept across restarts so a new pod does not download the IP data again.
+# The Recreate strategy lets the single-writer volume move between pods.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cupboard-ip-data
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cupboard-api
+spec:
+  selector:
+    app: cupboard-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# The Next.js web app. Two replicas spread across workers; a new pod must be
+# ready for minReadySeconds before an old one stops, and each old pod sleeps
+# in preStop so Traefik drops it from its endpoints before the server exits.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cupboard-web
+spec:
+  replicas: 2
+  minReadySeconds: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: cupboard-web
+  template:
+    metadata:
+      labels:
+        app: cupboard-web
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      imagePullSecrets:
+        - name: github-pull-secret
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      # One replica per worker where possible. Soft, so a drained or full node
+      # never blocks a rollout; the PodDisruptionBudget below guards drains.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: cupboard-web
+          matchLabelKeys:
+            - pod-template-hash
+      containers:
+        - name: web
+          image: ghcr.io/vanguard-enterprise/cupboard-web # tag set in kustomization.yaml
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            # Server-side calls go to the API over the cluster network.
+            - name: CUPBOARD_API_URL
+              value: http://cupboard-api:8080
+          startupProbe:
+            httpGet:
+              path: /login
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /login
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /login
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cupboard-web
+spec:
+  selector:
+    app: cupboard-web
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cupboard-web
+spec:
+  minAvailable: 1
+  # Pods that are running but not ready can still be evicted, so they never
+  # hold up a node drain.
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      app: cupboard-web

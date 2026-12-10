@@ -1,0 +1,59 @@
+# Default-deny INGRESS for the cupboard-staging namespace, plus every allow its
+# pods need. Egress stays open: the API calls game servers (RCON, A2S),
+# panels, Steam, Discord, GitHub, PayNow, Wasabi and the IP data sources, so
+# an egress allow list would be most of the internet.
+#
+# The default-deny and all of its allows live in this one file so a single
+# apply or delete flips the namespace at once.
+#   Watch:    hubble observe --verdict DROPPED --namespace cupboard-staging --follow
+#   Rollback: kubectl -n cupboard-staging delete ciliumnetworkpolicy cupboard-staging-ingress
+#             (and disable Argo self-heal first, or it comes straight back)
+#
+# WHAT THIS ALLOWS
+#   - the node: kubelet probes, CNPG instance-manager checks;
+#   - Traefik on :3000 (web) and :8080 (API), for the vng.bet IngressRoute;
+#   - the cnpg-operator, port-unconstrained (its ports are an implementation
+#     detail);
+#   - alloy-metrics for the PodMonitor scrapes (:9187 PostgreSQL, :9127 PgBouncer);
+#   - intra-namespace: web -> API, API -> pooler and ClickHouse, pooler ->
+#     PostgreSQL, and replication between the instances.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: cupboard-staging-ingress
+spec:
+  description: "Default-deny ingress for cupboard-staging with the Traefik, CNPG and monitoring allow set."
+  endpointSelector: {}
+  enableDefaultDeny:
+    ingress: true
+    egress: false
+  ingress:
+    - fromEntities:
+        - host
+        - remote-node
+    # Matches both Traefik deployments; only the internal one routes here.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: traefik
+            app.kubernetes.io/name: traefik
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
+            - port: "8080"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: cnpg-operator
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: alloy-metrics
+      toPorts:
+        - ports:
+            - port: "9187"
+              protocol: TCP
+            - port: "9127"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: cupboard-staging

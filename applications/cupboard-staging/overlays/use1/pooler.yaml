@@ -1,0 +1,61 @@
+# PgBouncer in front of the primary (cupboard-db-rw). The API's DATABASE_URL
+# points here, so a failover or switchover only moves the pooler's server
+# connections; the API keeps its client connections.
+#
+# Session mode, not transaction mode. The API (sqlx) relies on session state
+# in three places that transaction pooling would break: session
+# pg_advisory_lock with SET lock_timeout in discord/support/settings.rs,
+# pg_try_advisory_lock and pg_advisory_unlock_all in cloudflare.rs, and the
+# session advisory lock sqlx migrate takes at startup. Named prepared
+# statements work in session mode without max_prepared_statements.
+apiVersion: postgresql.cnpg.io/v1
+kind: Pooler
+metadata:
+  name: cupboard-db-pooler-rw
+spec:
+  cluster:
+    name: cupboard-db
+  instances: 2
+  type: rw
+  pgbouncer:
+    poolMode: session
+    parameters:
+      # Per pooler pod. One API process opens at most 30 connections and the
+      # Service may land them all on one pod, so each pod allows 40 server
+      # connections to cupboard/cupboard. Raise both this and max_connections
+      # in database.yaml before running more API processes.
+      default_pool_size: "40"
+      max_client_conn: "200"
+  template:
+    metadata:
+      labels:
+        app: cupboard-db-pooler
+    spec:
+      # One pooler per worker where possible; soft, so a full node never
+      # blocks a rollout.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              cnpg.io/poolerName: cupboard-db-pooler-rw
+      containers:
+        - name: pgbouncer
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cupboard-db-pooler-rw
+spec:
+  minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      cnpg.io/poolerName: cupboard-db-pooler-rw

@@ -61,10 +61,12 @@ spec:
 ---
 # The proxy hands /local-storage and part of /static-file to LocalStack, which
 # checks no credentials and serves every AWS API it emulates. It picks the API
-# from the auth and target headers, the path, an Action query parameter and a
-# form body, so the storage routes strip these headers, name Macro's real
-# buckets and refuse Action and form bodies: together they keep every request
-# S3.
+# from the auth, target and protocol headers, the path, an Action query
+# parameter and a form body, so the storage routes strip these headers, name
+# Macro's real buckets, and refuse an Action parameter and form bodies
+# (x-www-form-urlencoded and multipart/form-data, the only types LocalStack
+# parses as a form; other multipart types such as .mhtml uploads stay
+# allowed): together they keep every request S3.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:

@@ -40,7 +40,7 @@ ports:
   # Every request on web (port 80) gets a permanent redirect to the same URL on
   # https, so a browser that tries http:// first reaches the site. The redirect
   # outranks every router, so nothing is served over plain HTTP here. NetBird
-  # peers reach port 80 through the "Internal Web Access" policy.
+  # peers in Web_Access reach port 80 through the "Internal Web Access" policy.
   web:
     asDefault: true
     http:

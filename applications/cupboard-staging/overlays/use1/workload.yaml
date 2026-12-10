@@ -1,22 +1,22 @@
-# The Rust API. ONE replica with Recreate, on purpose:
-# - Every process starts the Discord gateways when CUPBOARD_DISCORD_GATEWAY=1,
-#   with no coordination between processes, so two replicas would connect the
-#   staging bot twice and could answer each interaction twice. The other
-#   background monitors already claim their work in PostgreSQL (SKIP LOCKED,
-#   leases, advisory locks) and are safe to run in several processes.
-# - The IP data cache is a ReadWriteOnce volume.
-# Running more replicas needs a Cupboard change first: hold the gateways only
-# under a lease row in PostgreSQL (like enforcement's watch lease), then move
-# the IP data cache to an emptyDir. With one replica there is no PDB: one that
-# kept the pod would block every node drain.
+# The Rust API. Two replicas spread across workers, rolled out like the web:
+# a new pod must be ready for minReadySeconds before an old one stops, and
+# each old pod sleeps in preStop so Traefik and the web pods' connections drop
+# it before the server exits. Background monitors claim their work in
+# PostgreSQL; the jobs that must run once (Discord gateways, Steam refreshes,
+# IP lookups) run only in the replica holding their row in background_leases,
+# and a stopping pod releases its leases for the next one.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: cupboard-api
 spec:
-  replicas: 1
+  replicas: 2
+  minReadySeconds: 5
   strategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app: cupboard-api
@@ -27,6 +27,17 @@ spec:
     spec:
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 30
+      # One replica per worker where possible. Soft, so a drained or full node
+      # never blocks a rollout; the PodDisruptionBudget below guards drains.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: cupboard-api
+          matchLabelKeys:
+            - pod-template-hash
       imagePullSecrets:
         - name: github-pull-secret
       securityContext:
@@ -58,12 +69,13 @@ spec:
                   key: password
             - name: DATABASE_URL
               value: postgres://$(DB_USER):$(DB_PASSWORD)@cupboard-db-pooler-rw:5432/cupboard?sslmode=require
-            # Up to 30 connections per process; pooler.yaml and the database's
-            # max_connections are sized for this. Change all three together.
+            # Up to 23 connections per process, 69 with the extra pod of a
+            # rollout; pooler.yaml and the database's max_connections are
+            # sized for this. Change replicas and all three together.
             - name: CUPBOARD_DB_POOL_SIZE
-              value: "20"
+              value: "15"
             - name: CUPBOARD_DB_BACKGROUND_POOL_SIZE
-              value: "10"
+              value: "8"
             - name: CUPBOARD_SECRET_KEY
               valueFrom:
                 secretKeyRef:
@@ -87,7 +99,8 @@ spec:
               value: https://s3.us-east-2.wasabisys.com
             - name: AWS_REGION
               value: us-east-2
-            # Country and network lookups cache about 90 MB of public data here.
+            # The replica holding the ip-data lease downloads about 90 MB of
+            # public country and network data here, again when the lease moves.
             - name: CUPBOARD_IP_DATA_DIR
               value: /var/cache/cupboard/ip-data
             - name: CUPBOARD_CLICKHOUSE_URL
@@ -105,8 +118,9 @@ spec:
             # base or state prefix is set. Steam only links to existing accounts.
             - name: CUPBOARD_SIGNIN_STEAM
               value: "1"
-            # This is the only process holding the staging Discord bot's gateway
-            # connection (see the header). It does nothing until cupboard-discord exists.
+            # Every replica may hold the staging Discord bot's gateway; the one
+            # with the discord-gateway lease does. It does nothing until
+            # cupboard-discord exists.
             - name: CUPBOARD_DISCORD_GATEWAY
               value: "1"
           # Each integration is all or nothing: its Secret holds every variable
@@ -144,6 +158,10 @@ spec:
               port: http
             periodSeconds: 5
             timeoutSeconds: 5
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           volumeMounts:
             - name: ip-data
               mountPath: /var/cache/cupboard/ip-data
@@ -159,23 +177,21 @@ spec:
               memory: 1Gi
       volumes:
         - name: ip-data
-          persistentVolumeClaim:
-            claimName: cupboard-ip-data
+          emptyDir:
+            sizeLimit: 1Gi
 ---
-# Kept across restarts so a new pod does not download the IP data again.
-# The Recreate strategy lets the single-writer volume move between pods.
-apiVersion: v1
-kind: PersistentVolumeClaim
+apiVersion: policy/v1
+kind: PodDisruptionBudget
 metadata:
-  name: cupboard-ip-data
-  annotations:
-    argocd.argoproj.io/sync-options: Prune=false
+  name: cupboard-api
 spec:
-  accessModes: [ReadWriteOnce]
-  storageClassName: longhorn
-  resources:
-    requests:
-      storage: 2Gi
+  minAvailable: 1
+  # Pods that are running but not ready can still be evicted, so they never
+  # hold up a node drain.
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      app: cupboard-api
 ---
 apiVersion: v1
 kind: Service

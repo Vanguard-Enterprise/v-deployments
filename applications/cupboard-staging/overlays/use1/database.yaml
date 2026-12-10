@@ -44,12 +44,12 @@ spec:
       number: 1
       dataDurability: preferred
     parameters:
-      # Each API process opens up to 30 connections (request pool 20,
-      # background pool 10, see workload.yaml). The pooler runs in session
+      # Each API process opens up to 23 connections (request pool 15,
+      # background pool 8, see workload.yaml), and a rollout runs three. The pooler runs in session
       # mode, so every client connection holds a server connection: two
-      # pooler pods at default_pool_size 40 can open 80. The rest is room for
+      # pooler pods at default_pool_size 70 can open 140. The rest is room for
       # replication, the operator, monitoring and manual sessions.
-      max_connections: "150"
+      max_connections: "200"
       shared_buffers: 256MB
       effective_cache_size: 768MB
   # One Longhorn replica per volume: PostgreSQL already keeps three copies

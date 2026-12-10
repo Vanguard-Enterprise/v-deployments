@@ -21,11 +21,12 @@ spec:
   pgbouncer:
     poolMode: session
     parameters:
-      # Per pooler pod. One API process opens at most 30 connections and the
-      # Service may land them all on one pod, so each pod allows 40 server
-      # connections to cupboard/cupboard. Raise both this and max_connections
-      # in database.yaml before running more API processes.
-      default_pool_size: "40"
+      # Per pooler pod. Each API process opens at most 23 connections, and a
+      # rollout runs three processes (69) that the Service may land on one
+      # pod, so each pod allows 70 server connections to cupboard/cupboard.
+      # Raise both this and max_connections in database.yaml before running
+      # more API processes or raising their pool sizes (workload.yaml).
+      default_pool_size: "70"
       max_client_conn: "200"
   template:
     metadata:

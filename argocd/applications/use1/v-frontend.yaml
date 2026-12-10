@@ -4,7 +4,7 @@ metadata:
   name: v-frontend
   namespace: argocd
   annotations:
-    argocd-image-updater.argoproj.io/image-list: v-frontend=ghcr.io/vanguard-enterprise/v-frontend
+    argocd-image-updater.argoproj.io/image-list: v-frontend=ghcr.io/vanguard-enterprise/v/frontend
     argocd-image-updater.argoproj.io/v-frontend.update-strategy: newest-build
     argocd-image-updater.argoproj.io/v-frontend.allow-tags: regexp:^sha-[0-9a-f]{40}$
     argocd-image-updater.argoproj.io/v-frontend.pull-secret: pullsecret:argocd/ghcr-image-updater

@@ -8,5 +8,5 @@ resources:
   - workload.yaml
   - ingress.yaml
 images:
-  - name: ghcr.io/vanguard-enterprise/v-admin
-    newTag: sha-3deeee28888eadd484c9fb50fcd502058a899726
+  - name: ghcr.io/vanguard-enterprise/v/admin
+    newTag: sha-63ba2cbbb370872140e4eaa80f8d56601bd924e3

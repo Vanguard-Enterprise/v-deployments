@@ -61,9 +61,10 @@ spec:
 ---
 # The proxy hands /local-storage and part of /static-file to LocalStack, which
 # checks no credentials and serves every AWS API it emulates. It picks the API
-# from the auth headers, the path and a form body, so the storage routes strip
-# these headers, name Macro's real buckets and refuse form bodies: together
-# they keep every request S3.
+# from the auth and target headers, the path, an Action query parameter and a
+# form body, so the storage routes strip these headers, name Macro's real
+# buckets and refuse Action and form bodies: together they keep every request
+# S3.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
@@ -142,7 +143,7 @@ spec:
           port: 8090
           scheme: https
     # Static file permalinks: reading one object, never a listing.
-    - match: Host(`workspace.vngenterprise.com`) && (Method(`GET`) || Method(`HEAD`)) && PathRegexp(`^/static-file/[A-Za-z0-9][^?]*[^/]$`) && !PathRegexp(`(?i)^/static-file/(api|internal)`) && !QueryRegexp(`Action`, `.*`) && !HeaderRegexp(`Content-Type`, `(?i)(x-www-form-urlencoded|multipart/)`) && !PathRegexp(`(?i)(/|%2F)\.\.?(/|%2F|$)`)
+    - match: Host(`workspace.vngenterprise.com`) && (Method(`GET`) || Method(`HEAD`)) && PathRegexp(`^/static-file/[A-Za-z0-9][^?]*[^/]$`) && !PathRegexp(`(?i)^/static-file/(api|internal)`) && !QueryRegexp(`Action`, `.*`) && !HeaderRegexp(`Content-Type`, `(?i)(x-www-form-urlencoded|multipart/form-data)`) && !PathRegexp(`(?i)(/|%2F)\.\.?(/|%2F|$)`)
       kind: Rule
       middlewares:
         - name: workspace-strip-internal-headers
@@ -157,7 +158,7 @@ spec:
     # uploading one with a presigned S3 URL. LocalStack checks no signature, so
     # anyone who knows an object's key can read or replace it; keys are random
     # and only reach people through the app.
-    - match: Host(`workspace.vngenterprise.com`) && (Method(`GET`) || Method(`HEAD`) || (Method(`PUT`) && QueryRegexp(`X-Amz-Credential`, `/s3/aws4_request$`))) && PathRegexp(`^/local-storage/(doc-storage|macro-email-attachments|docx-upload|static-file-storage|bulk-upload-staging|macro-call-recording-local|agent-session-changes|github-pull-request-patches|local-teammate-runtime)/[^?]*[^/]$`) && !HeaderRegexp(`Content-Type`, `(?i)(x-www-form-urlencoded|multipart/)`) && !QueryRegexp(`Action`, `.*`) && !PathRegexp(`(?i)(/|%2F)\.\.?(/|%2F|$)`)
+    - match: Host(`workspace.vngenterprise.com`) && (Method(`GET`) || Method(`HEAD`) || (Method(`PUT`) && QueryRegexp(`X-Amz-Credential`, `/s3/aws4_request$`))) && PathRegexp(`^/local-storage/(doc-storage|macro-email-attachments|docx-upload|static-file-storage|bulk-upload-staging|macro-call-recording-local|agent-session-changes|github-pull-request-patches|local-teammate-runtime)/[^?]*[^/]$`) && !HeaderRegexp(`Content-Type`, `(?i)(x-www-form-urlencoded|multipart/form-data)`) && !QueryRegexp(`Action`, `.*`) && !PathRegexp(`(?i)(/|%2F)\.\.?(/|%2F|$)`)
       kind: Rule
       middlewares:
         - name: workspace-strip-internal-headers

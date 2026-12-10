@@ -48,7 +48,7 @@ spec:
             - pod-template-hash
       containers:
         - name: web
-          image: ghcr.io/vanguard-enterprise/v-frontend # tag set in kustomization.yaml
+          image: ghcr.io/vanguard-enterprise/v/frontend # tag set in kustomization.yaml
           ports:
             - name: http
               containerPort: 3000

@@ -27,7 +27,7 @@ runbooks in `docs/`, Talos patches, OpenBao bootstrap and workstation scripts in
 | cloudnative-postgres-operator | ![cloudnative-postgres-operator](https://argocd.vngenterprise.com/api/badge?name=cloudnative-postgres-operator) |
 | cluster-rbac | ![cluster-rbac](https://argocd.vngenterprise.com/api/badge?name=cluster-rbac) |
 | coredns-config | ![coredns-config](https://argocd.vngenterprise.com/api/badge?name=coredns-config) |
-| cupboard-rebuild | ![cupboard-rebuild](https://argocd.vngenterprise.com/api/badge?name=cupboard-rebuild) |
+| cupboard-staging | ![cupboard-staging](https://argocd.vngenterprise.com/api/badge?name=cupboard-staging) |
 | external-secrets | ![external-secrets](https://argocd.vngenterprise.com/api/badge?name=external-secrets) |
 | grafana | ![grafana](https://argocd.vngenterprise.com/api/badge?name=grafana) |
 | kube-state-metrics | ![kube-state-metrics](https://argocd.vngenterprise.com/api/badge?name=kube-state-metrics) |

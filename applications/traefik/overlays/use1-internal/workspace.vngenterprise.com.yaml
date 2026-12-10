@@ -59,19 +59,23 @@ spec:
       X-Document-Storage-Service-Auth-Key: ""
       X-Document-Storage-Service-User-Id: ""
 ---
-# FusionAuth's API and admin console answer on the same port as its login
-# pages. Macro's services reach the API inside the VM, so nothing outside
-# needs it: these paths get 403.
+# The proxy hands /local-storage and part of /static-file to LocalStack, which
+# checks no credentials and serves every AWS API it emulates. Without AWS auth
+# headers, LocalStack can only take a request on those paths as S3.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
-  name: workspace-deny
+  name: workspace-strip-aws-headers
   namespace: traefik
 spec:
-  ipAllowList:
-    sourceRange:
-      - 127.0.0.1/32
+  headers:
+    customRequestHeaders:
+      Authorization: ""
+      X-Amz-Target: ""
+      X-Amz-Security-Token: ""
 ---
+# Every rule allows only what the app needs; anything else matches no route
+# and gets 404, so a broken rule fails closed.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -83,7 +87,9 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`workspace.vngenterprise.com`)
+    # The app, the API and the auth service. Not the storage paths, and never
+    # /mailpit, which shows the login emails FusionAuth sends.
+    - match: Host(`workspace.vngenterprise.com`) && !PathPrefix(`/local-storage`) && !PathPrefix(`/static-file`) && !PathPrefix(`/mailpit`)
       kind: Rule
       middlewares:
         - name: workspace-strip-internal-headers
@@ -91,15 +97,40 @@ spec:
         - name: workspace-proxy
           port: 8090
           scheme: https
-    - match: Host(`auth-workspace.vngenterprise.com`) && (PathPrefix(`/api`) || PathPrefix(`/admin`))
+    # The static file service's own API, which checks the caller itself.
+    - match: Host(`workspace.vngenterprise.com`) && PathPrefix(`/static-file/api/`)
       kind: Rule
       middlewares:
-        - name: workspace-deny
+        - name: workspace-strip-internal-headers
       services:
-        - name: workspace-fusionauth
-          port: 9011
-          scheme: http
-    - match: Host(`auth-workspace.vngenterprise.com`)
+        - name: workspace-proxy
+          port: 8090
+          scheme: https
+    # Static file permalinks: reading one object, never a listing.
+    - match: Host(`workspace.vngenterprise.com`) && (Method(`GET`) || Method(`HEAD`)) && PathRegexp(`^/static-file/[A-Za-z0-9][^?]*[^/]$`) && !PathPrefix(`/static-file/internal`) && !PathPrefix(`/static-file/api`) && !QueryRegexp(`Action`, `.*`)
+      kind: Rule
+      middlewares:
+        - name: workspace-strip-internal-headers
+        - name: workspace-strip-aws-headers
+      services:
+        - name: workspace-proxy
+          port: 8090
+          scheme: https
+    # Document and attachment downloads and uploads: one object, with an S3
+    # presigned signature or a CDN-signed link, as the services hand them out.
+    - match: Host(`workspace.vngenterprise.com`) && (Method(`GET`) || Method(`HEAD`) || Method(`PUT`)) && PathRegexp(`^/local-storage/[a-z0-9][a-z0-9.-]*/[^?]*[^/]$`) && (QueryRegexp(`X-Amz-Credential`, `/s3/aws4_request$`) || QueryRegexp(`Key-Pair-Id`, `.+`)) && !QueryRegexp(`Action`, `.*`)
+      kind: Rule
+      middlewares:
+        - name: workspace-strip-internal-headers
+        - name: workspace-strip-aws-headers
+      services:
+        - name: workspace-proxy
+          port: 8090
+          scheme: https
+    # FusionAuth's login pages. Its API and admin console use a fixed key
+    # from Macro's public repository; Macro's services reach them inside the
+    # VM, so they are left out of the rule itself.
+    - match: Host(`auth-workspace.vngenterprise.com`) && !PathPrefix(`/api`) && !PathPrefix(`/admin`)
       kind: Rule
       middlewares:
         - name: workspace-strip-internal-headers

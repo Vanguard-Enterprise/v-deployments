@@ -76,7 +76,8 @@ spec:
 ---
 # Stored files are served on the app's own origin, and anyone who knows a key
 # can upload one. Sandboxing them stops an uploaded page from running as the
-# app.
+# app. The cost: a PDF or other non-media attachment opened straight in a new
+# tab may not render (the app's own previews fetch the bytes and still work).
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
@@ -106,9 +107,21 @@ spec:
   entryPoints:
     - websecure
   routes:
-    # The app, the API and the auth service. Not the storage paths, and never
-    # /mailpit, which shows the login emails FusionAuth sends.
-    - match: Host(`workspace.vngenterprise.com`) && !PathRegexp(`(?i)^/(local-storage|static-file|mailpit)`) && !PathRegexp(`(?i)(/|%2F)\.\.?(/|%2F|$)`) && (!HeaderRegexp(`Origin`, `.+`) || Header(`Origin`, `https://workspace.vngenterprise.com`) || Header(`Origin`, `https://auth-workspace.vngenterprise.com`))
+    # The app and the services, by the proxy's own path prefixes and nothing
+    # else, so storage, /mailpit (the login emails FusionAuth sends) and any
+    # other spelling of them (case, %2F) match no route.
+    - match: Host(`workspace.vngenterprise.com`) && (Path(`/`) || PathRegexp(`^/(app|auth|connection-gateway|contacts|dss|email|calendar|notification|unfurl|image-proxy|agent-harness|preview|scheduled-action|cognition|mcp|websocket|sync|i|lexical|ai-editing)(/|$)`)) && !PathRegexp(`(?i)(/|%2F)\.\.?(/|%2F|$)`) && (!HeaderRegexp(`Origin`, `.+`) || Header(`Origin`, `https://workspace.vngenterprise.com`))
+      kind: Rule
+      middlewares:
+        - name: workspace-strip-internal-headers
+      services:
+        - name: workspace-proxy
+          port: 8090
+          scheme: https
+    # The MCP auth broker's consent and email sign-in forms post to themselves
+    # under Referrer-Policy: no-referrer, so browsers send Origin: null. The
+    # forms carry their own form token.
+    - match: Host(`workspace.vngenterprise.com`) && Method(`POST`) && PathRegexp(`^/mcp/(authorize|email-sign-in)$`) && Header(`Origin`, `null`)
       kind: Rule
       middlewares:
         - name: workspace-strip-internal-headers
@@ -117,7 +130,7 @@ spec:
           port: 8090
           scheme: https
     # The static file service's own API, which checks the caller itself.
-    - match: Host(`workspace.vngenterprise.com`) && PathPrefix(`/static-file/api/`) && !PathRegexp(`(?i)(/|%2F)\.\.?(/|%2F|$)`) && (!HeaderRegexp(`Origin`, `.+`) || Header(`Origin`, `https://workspace.vngenterprise.com`) || Header(`Origin`, `https://auth-workspace.vngenterprise.com`))
+    - match: Host(`workspace.vngenterprise.com`) && PathPrefix(`/static-file/api/`) && !PathRegexp(`(?i)(/|%2F)\.\.?(/|%2F|$)`) && (!HeaderRegexp(`Origin`, `.+`) || Header(`Origin`, `https://workspace.vngenterprise.com`))
       kind: Rule
       middlewares:
         - name: workspace-strip-internal-headers
@@ -154,7 +167,7 @@ spec:
     # FusionAuth's login pages. Its API and admin console use a fixed key
     # from Macro's public repository; Macro's services reach them inside the
     # VM, so they are left out of the rule itself.
-    - match: Host(`auth-workspace.vngenterprise.com`) && !PathRegexp(`(?i)^/(api|admin)`) && !PathRegexp(`(?i)(/|%2F)\.\.?(/|%2F|$)`)
+    - match: Host(`auth-workspace.vngenterprise.com`) && !PathRegexp(`(?i)^(/|%2F)+(api|admin)`) && !PathRegexp(`(?i)(/|%2F)\.\.?(/|%2F|$)`)
       kind: Rule
       middlewares:
         - name: workspace-strip-internal-headers

@@ -69,8 +69,9 @@ spec:
                 secretKeyRef:
                   name: cupboard-encryption
                   key: CUPBOARD_SECRET_KEY
-            # Browsers load the web app from vng.bet and call the API at
-            # api.vng.bet directly; the session cookie covers both hosts.
+            # Browsers load the web app from vng.bet and still reach the API through
+            # its Next.js proxy. The cookie Domain lets the session also reach
+            # api.vng.bet once browsers call the API there directly.
             - name: CUPBOARD_WEB_ORIGINS
               value: https://vng.bet
             - name: CUPBOARD_SESSION_COOKIE_DOMAIN

@@ -75,6 +75,7 @@ spec:
       Authorization: ""
       X-Amz-Target: ""
       X-Amz-Security-Token: ""
+      Smithy-Protocol: ""
 ---
 # Stored files are served on the app's own origin, and anyone who knows a key
 # can upload one. Sandboxing them stops an uploaded page from running as the
@@ -141,7 +142,7 @@ spec:
           port: 8090
           scheme: https
     # Static file permalinks: reading one object, never a listing.
-    - match: Host(`workspace.vngenterprise.com`) && (Method(`GET`) || Method(`HEAD`)) && PathRegexp(`^/static-file/[A-Za-z0-9][^?]*[^/]$`) && !PathRegexp(`(?i)^/static-file/(api|internal)`) && !QueryRegexp(`Action`, `.*`) && !PathRegexp(`(?i)(/|%2F)\.\.?(/|%2F|$)`)
+    - match: Host(`workspace.vngenterprise.com`) && (Method(`GET`) || Method(`HEAD`)) && PathRegexp(`^/static-file/[A-Za-z0-9][^?]*[^/]$`) && !PathRegexp(`(?i)^/static-file/(api|internal)`) && !QueryRegexp(`Action`, `.*`) && !HeaderRegexp(`Content-Type`, `(?i)(x-www-form-urlencoded|multipart/)`) && !PathRegexp(`(?i)(/|%2F)\.\.?(/|%2F|$)`)
       kind: Rule
       middlewares:
         - name: workspace-strip-internal-headers

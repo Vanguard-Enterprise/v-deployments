@@ -82,7 +82,7 @@ spec:
               memory: 64Mi
       containers:
         - name: cliproxy
-          image: docker.io/eceasy/cli-proxy-api:v8.1.16
+          image: docker.io/eceasy/cli-proxy-api:v8.1.21
           command: ["/CLIProxyAPI/CLIProxyAPI", "-config", "/data/config.yaml"]
           workingDir: /data
           ports:

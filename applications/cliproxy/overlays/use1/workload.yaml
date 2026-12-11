@@ -42,7 +42,7 @@ spec:
       initContainers:
         # Seed the writable config on the PVC on first start only.
         - name: seed-config
-          image: docker.io/eceasy/cli-proxy-api:v8.1.16
+          image: docker.io/eceasy/cli-proxy-api:v8.1.21
           command:
             - sh
             - -eu

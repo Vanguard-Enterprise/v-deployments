@@ -96,6 +96,9 @@ spec:
               value: /data
             - name: TZ
               value: America/New_York
+            # Keep the Go GC working before the 2Gi limit triggers an OOM kill.
+            - name: GOMEMLIMIT
+              value: 1800MiB
             - name: MANAGEMENT_PASSWORD
               valueFrom:
                 secretKeyRef:

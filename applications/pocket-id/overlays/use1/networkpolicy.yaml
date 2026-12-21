@@ -23,11 +23,18 @@
 # POCKET ID INTERNET EGRESS is limited to:
 #   api.github.com   the admin "update available" check (VERSION_CHECK_DISABLED)
 #   cdn.jsdelivr.net the client-logo icon library (ICON_LIBRARY_URL default)
+#   c-mds.fidoalliance.org  passkey provider names and icons, weekly (FIDO_CMDS_URL)
+#   github.com + release-assets.githubusercontent.com  the pocket-id/upgrade tool,
+#                    downloaded and checksum-verified on the first start after a
+#                    major-version upgrade (v2 -> v3), when the database is older
+#                    than the running version. Not used otherwise.
 # EMAIL goes only to the in-cluster smtp-relay (smtp-relay.vngenterprise.com, which
 # CoreDNS rewrites to the relay Service) on 587, never to the internet.
 #
 # Everything else is denied on purpose: no LDAP, SCIM, GeoLite, back-channel
-# logout or client metadata documents are configured today. Turning one of those on
+# logout, client metadata documents, audit log stream, FIDO attestation metadata
+# (mds.fidoalliance.org, only with Authenticator verification on) or MCP docs
+# search (pocket-id.org) are configured today. Turning one of those on
 # needs a rule here, and so does "logo from URL" for any host but jsDelivr. Keeping
 # the identity provider off the rest of the internet and the LAN closes off SSRF
 # through those URL-taking admin features.
@@ -125,10 +132,14 @@ spec:
         - ports:
             - port: "587"
               protocol: TCP
-    # Pocket ID's version check and icon library (see the header).
+    # Pocket ID's version check, icon library, passkey names and the
+    # major-version upgrade tool (see the header).
     - toFQDNs:
         - matchName: "api.github.com"
         - matchName: "cdn.jsdelivr.net"
+        - matchName: "c-mds.fidoalliance.org"
+        - matchName: "github.com"
+        - matchName: "release-assets.githubusercontent.com"
       toPorts:
         - ports:
             - port: "443"

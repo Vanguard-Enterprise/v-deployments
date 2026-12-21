@@ -1,0 +1,31 @@
+# Sure's database: accounts, transactions, balances and settings. Sensitive
+# columns are encrypted with the ACTIVE_RECORD_ENCRYPTION_* keys in OpenBao
+# kv/sure/use1, so a restore also needs that entry.
+# No barman backup yet (no Wasabi bucket or key for it): Longhorn's recurring
+# jobs back the volume up to the longhorn-use1 bucket. Add a barmanObjectStore
+# like pocket-id-db once a bucket and key exist.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: sure-db
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  instances: 1
+  # Single instance: the operator PDB would block every node drain forever.
+  enablePDB: false
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie
+  bootstrap:
+    initdb:
+      database: sure
+      owner: sure
+  storage:
+    size: 5Gi
+    storageClass: longhorn
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi

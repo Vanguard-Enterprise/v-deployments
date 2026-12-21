@@ -1,0 +1,85 @@
+# Default-deny (ingress AND egress) for the sure namespace plus every allow Sure,
+# Redis and the database need. Same shape as applications/n8n/overlays/use1/networkpolicy.yaml;
+# keep the default-deny and all allows in this one file.
+#   Watch: hubble observe --verdict DROPPED --namespace sure --follow
+#
+# Ingress: kubelet probes, the cnpg-operator, alloy-metrics (:9187), internal
+# Traefik on :3000, intra-namespace. External Traefik is not admitted, so a stray
+# traefik-external route elsewhere cannot publish Sure.
+# Egress: DNS, kube-apiserver (CNPG instance manager), intra-namespace, and the
+# public internet on 80/443: Pocket ID (id.vngenterprise.com resolves to
+# Cloudflare from pods), market data and the bank sync providers. Private
+# ranges (LAN, pod/service CIDRs, NetBird) are excluded from the internet rule,
+# so an import or provider URL cannot be used to reach internal services.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: sure-netpol
+spec:
+  description: "Default-deny both directions for sure with the Sure, Redis and CNPG allow set."
+  endpointSelector: {}
+  enableDefaultDeny:
+    ingress: true
+    egress: true
+  ingress:
+    - fromEntities:
+        - host
+        - remote-node
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: cnpg-operator
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: sure
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: alloy-metrics
+      toPorts:
+        - ports:
+            - port: "9187"
+              protocol: TCP
+    # Internal Traefik only (the Helm release label of traefik-internal).
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: traefik
+            app.kubernetes.io/name: traefik
+            app.kubernetes.io/instance: traefik-internal-traefik
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+            - port: "6443"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: sure
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 100.64.0.0/10
+            - 169.254.0.0/16
+            - 127.0.0.0/8
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+            - port: "80"
+              protocol: TCP

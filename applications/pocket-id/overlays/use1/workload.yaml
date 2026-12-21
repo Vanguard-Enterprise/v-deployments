@@ -3,9 +3,11 @@ kind: Deployment
 metadata:
   name: pocket-id
 spec:
-  # One replica until Pocket ID ships multi-instance support
-  # (https://github.com/pocket-id/pocket-id/issues/1549). Recreate so a rollout
-  # never runs two copies against the same database.
+  # One replica. v3 can run several with HA_ENABLED=true (plus CLUSTER_ADDRESS
+  # set to the pod IP and a RollingUpdate strategy; UDP 1414 between the pods is
+  # already open through the intra-namespace rule), which is not turned on yet.
+  # Recreate so a rollout never runs two copies against the same database
+  # without HA.
   replicas: 1
   strategy:
     type: Recreate
@@ -27,7 +29,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: pocket-id
-          image: ghcr.io/pocket-id/pocket-id:v2.19.3-distroless
+          image: ghcr.io/pocket-id/pocket-id:v3.3.0
           ports:
             - name: http
               containerPort: 1411
@@ -62,15 +64,19 @@ spec:
               value: "true"
             - name: LOG_JSON
               value: "true"
+          # /livez answers as soon as the process runs, also during a database
+          # migration or a major-version upgrade, when /healthz is still 503.
+          # So liveness never kills a long migration, and readiness keeps traffic
+          # away until Pocket ID serves requests.
           startupProbe:
             httpGet:
-              path: /healthz
+              path: /livez
               port: http
             periodSeconds: 5
             failureThreshold: 60
           livenessProbe:
             httpGet:
-              path: /healthz
+              path: /livez
               port: http
             periodSeconds: 20
           readinessProbe:
@@ -86,6 +92,8 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /app/data
+            - name: cache
+              mountPath: /app/cache
             - name: tmp
               mountPath: /tmp
           resources:
@@ -95,9 +103,16 @@ spec:
             limits:
               memory: 256Mi
       volumes:
-        # Scratch only (temp files, optional GeoLite cache). Real data is in Postgres.
+        # Scratch only. Real data, settings and uploads are in Postgres.
         - name: data
           emptyDir: {}
+        # Files Pocket ID renders again, such as default profile pictures (and
+        # the GeoLite database, not configured). Needs no backup. FIDO metadata
+        # goes to the file storage, which here is Postgres.
+        - name: cache
+          emptyDir: {}
+        # Must allow running programs: a major-version upgrade downloads the
+        # pocket-id/upgrade tool here and runs it once. emptyDir is not noexec.
         - name: tmp
           emptyDir: {}
 ---

@@ -3,9 +3,11 @@ kind: Deployment
 metadata:
   name: pocket-id
 spec:
-  # One replica. v3 can run several with HA_ENABLED=true (needs UDP 1414 between
-  # the pods in networkpolicy.yaml), which is not turned on yet. Recreate so a
-  # rollout never runs two copies against the same database without HA.
+  # One replica. v3 can run several with HA_ENABLED=true (plus CLUSTER_ADDRESS
+  # set to the pod IP and a RollingUpdate strategy; UDP 1414 between the pods is
+  # already open through the intra-namespace rule), which is not turned on yet.
+  # Recreate so a rollout never runs two copies against the same database
+  # without HA.
   replicas: 1
   strategy:
     type: Recreate
@@ -104,8 +106,9 @@ spec:
         # Scratch only. Real data, settings and uploads are in Postgres.
         - name: data
           emptyDir: {}
-        # Files Pocket ID downloads or renders again (FIDO names, default
-        # profile pictures). Needs no backup.
+        # Files Pocket ID renders again, such as default profile pictures (and
+        # the GeoLite database, not configured). Needs no backup. FIDO metadata
+        # goes to the file storage, which here is Postgres.
         - name: cache
           emptyDir: {}
         # Must allow running programs: a major-version upgrade downloads the

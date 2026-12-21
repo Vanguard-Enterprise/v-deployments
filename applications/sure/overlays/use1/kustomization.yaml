@@ -12,7 +12,7 @@ resources:
   - ingress.yaml
 images:
   # Sure's `stable` channel. Bump by hand after reading the release notes: the
-  # web container runs forward-only migrations (db:prepare) when it starts.
+  # migrate init container runs forward-only migrations (db:prepare) at start.
   - name: ghcr.io/we-promise/sure
     newTag: 2026.12.9
   - name: docker.io/library/redis

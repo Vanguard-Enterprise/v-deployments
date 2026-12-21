@@ -3,8 +3,9 @@
 # keep the default-deny and all allows in this one file.
 #   Watch: hubble observe --verdict DROPPED --namespace sure --follow
 #
-# Ingress: kubelet probes, the cnpg-operator, alloy-metrics (:9187), Traefik on
-# :3000 (only internal Traefik has a route), intra-namespace.
+# Ingress: kubelet probes, the cnpg-operator, alloy-metrics (:9187), internal
+# Traefik on :3000, intra-namespace. External Traefik is not admitted, so a stray
+# traefik-external route elsewhere cannot publish Sure.
 # Egress: DNS, kube-apiserver (CNPG instance manager), intra-namespace, and the
 # public internet on 80/443: Pocket ID (id.vngenterprise.com resolves to
 # Cloudflare from pods), market data and the bank sync providers. Private
@@ -37,11 +38,12 @@ spec:
         - ports:
             - port: "9187"
               protocol: TCP
-    # Matches both Traefik deployments; only traefik-internal routes the host.
+    # Internal Traefik only (the Helm release label of traefik-internal).
     - fromEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: traefik
             app.kubernetes.io/name: traefik
+            app.kubernetes.io/instance: traefik-internal-traefik
       toPorts:
         - ports:
             - port: "3000"

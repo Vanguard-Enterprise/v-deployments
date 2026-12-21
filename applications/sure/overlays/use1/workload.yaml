@@ -20,6 +20,7 @@ spec:
     requests:
       storage: 5Gi
 ---
+# Env vars are read at start: restart the pod after changing this ConfigMap.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -31,9 +32,10 @@ data:
   # Rails answers only to this Host (403 otherwise). Probes on /up are exempt.
   ALLOWED_HOSTS: sure.vngenterprise.com
   # Internal Traefik terminates TLS and redirects port 80 to HTTPS, so Rails
-  # treats every request as HTTPS without redirecting the probes itself.
+  # treats every request as HTTPS. RAILS_FORCE_SSL stays at its default (on):
+  # with ASSUME_SSL it never redirects (probes included) and only adds HSTS and
+  # the Secure flag on cookies.
   RAILS_ASSUME_SSL: "true"
-  RAILS_FORCE_SSL: "false"
   DB_HOST: sure-db-rw
   DB_PORT: "5432"
   POSTGRES_DB: sure
@@ -79,10 +81,50 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+      # Migrations run here, before web and worker start, so Sidekiq never
+      # boots against a missing schema (it registers its cron jobs from the
+      # settings table at start) and a long migration is not cut short by the
+      # web startup probe. The web entrypoint's own db:prepare is then a no-op.
+      initContainers:
+        - name: migrate
+          image: ghcr.io/we-promise/sure:2026.12.9
+          command: [/rails/bin/docker-entrypoint]
+          args: [./bin/rails, db:prepare]
+          envFrom:
+            - configMapRef:
+                name: sure-config
+            - secretRef:
+                name: sure
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: sure-db-app
+                  key: username
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: sure-db-app
+                  key: password
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: storage
+              mountPath: /rails/storage
+            - name: rails-tmp
+              mountPath: /rails/tmp
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 384Mi
+            limits:
+              memory: 1Gi
       containers:
-        # The entrypoint runs db:prepare (create and migrate) before Puma
-        # starts, only for `./bin/rails server`, so this container owns
-        # migrations.
         - name: web
           image: ghcr.io/we-promise/sure:2026.12.9
           ports:

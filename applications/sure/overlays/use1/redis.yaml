@@ -49,9 +49,6 @@ spec:
             - "yes"
             - --dir
             - /data
-            # Sidekiq needs every job kept, so never evict keys.
-            - --maxmemory-policy
-            - noeviction
           ports:
             - name: redis
               containerPort: 6379

@@ -1,0 +1,95 @@
+# Sidekiq's queue. Sure registers its cron jobs (daily account sync, market
+# data import) in Redis when the worker starts, so Redis keeps an append-only
+# file on a small volume: a Redis restart alone must not drop the schedule or
+# queued jobs. Nothing here needs a backup.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sure-redis
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sure-redis
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: sure-redis
+  template:
+    metadata:
+      labels:
+        app: sure-redis
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        # The image's redis user.
+        runAsUser: 999
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redis
+          image: docker.io/library/redis:8.12.2-alpine
+          args:
+            - --appendonly
+            - "yes"
+            - --dir
+            - /data
+            # Sidekiq needs every job kept, so never evict keys.
+            - --maxmemory-policy
+            - noeviction
+          ports:
+            - name: redis
+              containerPort: 6379
+          readinessProbe:
+            exec:
+              command: [redis-cli, ping]
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: redis
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 256Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: sure-redis
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sure-redis
+spec:
+  selector:
+    app: sure-redis
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis

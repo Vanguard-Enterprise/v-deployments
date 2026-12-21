@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: sure
+resources:
+  - namespace.yaml
+  - networkpolicy.yaml
+  - database.yaml
+  - podmonitor.yaml
+  - secrets.yaml
+  - redis.yaml
+  - workload.yaml
+  - ingress.yaml
+images:
+  # Sure's `stable` channel. Bump by hand after reading the release notes: the
+  # web container runs forward-only migrations (db:prepare) when it starts.
+  - name: ghcr.io/we-promise/sure
+    newTag: 2026.12.9
+  - name: docker.io/library/redis
+    newTag: 8.12.2-alpine

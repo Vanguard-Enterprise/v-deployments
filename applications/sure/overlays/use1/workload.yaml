@@ -1,0 +1,200 @@
+# Sure (https://github.com/we-promise/sure): the Rails web server and the
+# Sidekiq worker in one pod. Both read and write Active Storage files (imports,
+# statements, logos) on the same disk volume, and a Longhorn volume can only be
+# mounted on one node, so they share a pod. Recreate keeps it to one pod.
+#
+# Sign-in is Pocket ID only (client "Sure (use1)", group sure_users). Local
+# passwords and self sign-up are off; the first person to sign in becomes the
+# instance super admin. Anyone else in sure_users who signs in gets their own
+# empty family, so invite household members from Settings instead.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sure-storage
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sure-config
+data:
+  SELF_HOSTED: "true"
+  APP_DOMAIN: sure.vngenterprise.com
+  APP_PROTOCOL: https
+  # Rails answers only to this Host (403 otherwise). Probes on /up are exempt.
+  ALLOWED_HOSTS: sure.vngenterprise.com
+  # Internal Traefik terminates TLS and redirects port 80 to HTTPS, so Rails
+  # treats every request as HTTPS without redirecting the probes itself.
+  RAILS_ASSUME_SSL: "true"
+  RAILS_FORCE_SSL: "false"
+  DB_HOST: sure-db-rw
+  DB_PORT: "5432"
+  POSTGRES_DB: sure
+  REDIS_URL: redis://sure-redis:6379/1
+  # Pocket ID only. ONBOARDING_STATE=closed turns off the password sign-up
+  # page, which AUTH_LOCAL_LOGIN_ENABLED=false alone leaves open. SSO account
+  # creation does not depend on it; the sure_users group decides who gets in.
+  ONBOARDING_STATE: closed
+  AUTH_LOCAL_LOGIN_ENABLED: "false"
+  AUTH_LOCAL_ADMIN_OVERRIDE_ENABLED: "false"
+  AUTH_JIT_MODE: create_and_link
+  OIDC_ISSUER: https://id.vngenterprise.com
+  # Pocket ID confidential client "Sure (use1)", PKCE on, group sure_users.
+  OIDC_CLIENT_ID: dc5881e7-66e1-456f-85e0-e0374418b875
+  OIDC_REDIRECT_URI: https://sure.vngenterprise.com/auth/openid_connect/callback
+  OIDC_BUTTON_LABEL: Sign in with Pocket ID
+  # The root filesystem is read-only; Bundler wants a writable home.
+  HOME: /tmp
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sure
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: sure
+  template:
+    metadata:
+      labels:
+        app: sure
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        # The image's rails user.
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        # The entrypoint runs db:prepare (create and migrate) before Puma
+        # starts, only for `./bin/rails server`, so this container owns
+        # migrations.
+        - name: web
+          image: ghcr.io/we-promise/sure:2026.12.9
+          ports:
+            - name: http
+              containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: sure-config
+            - secretRef:
+                name: sure
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: sure-db-app
+                  key: username
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: sure-db-app
+                  key: password
+          startupProbe:
+            httpGet:
+              path: /up
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /up
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /up
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: storage
+              mountPath: /rails/storage
+            - name: rails-tmp
+              mountPath: /rails/tmp
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+        # Sidekiq: account syncs, market data, imports and the cron schedule.
+        - name: worker
+          image: ghcr.io/we-promise/sure:2026.12.9
+          command: [/rails/bin/docker-entrypoint]
+          args: [bundle, exec, sidekiq]
+          envFrom:
+            - configMapRef:
+                name: sure-config
+            - secretRef:
+                name: sure
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: sure-db-app
+                  key: username
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: sure-db-app
+                  key: password
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: storage
+              mountPath: /rails/storage
+            - name: rails-tmp
+              mountPath: /rails/tmp
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 384Mi
+            limits:
+              memory: 1Gi
+      volumes:
+        - name: storage
+          persistentVolumeClaim:
+            claimName: sure-storage
+        - name: rails-tmp
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sure
+spec:
+  selector:
+    app: sure
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http

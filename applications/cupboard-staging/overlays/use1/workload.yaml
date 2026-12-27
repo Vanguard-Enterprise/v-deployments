@@ -243,12 +243,14 @@ spec:
         runAsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
-      # One replica per worker where possible. Soft, so a drained or full node
-      # never blocks a rollout; the PodDisruptionBudget below guards drains.
+      # Never both replicas on one worker, even while the others are down: the
+      # second waits for a worker to come back. Two on one worker can leave no
+      # CPU there for the cupboard-db instance that has to run on it. One
+      # drained or full worker still leaves room for a rollout.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
+          whenUnsatisfiable: DoNotSchedule
           labelSelector:
             matchLabels:
               app: cupboard-web

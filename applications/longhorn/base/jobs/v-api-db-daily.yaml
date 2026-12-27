@@ -8,12 +8,13 @@ spec:
   cron: "45 0 * * *"
   task: backup
   # By age, not count: a count keeps old backups longer for every run that is
-  # missed. A run deletes what is older than 27.5 days, so 28 daily backups
-  # stay, and the oldest goes at 28 days. That leaves two days for failed runs.
+  # missed. A run first makes its backup, then deletes what is older than 26.5
+  # days, so 27 daily backups stay and the oldest goes at 27 days. If that run
+  # and the next one fail, it goes at 29 days, still inside the 30.
   retentionPolicy: age-based
-  retainAge: 660h0m0s
+  retainAge: 636h0m0s
   # Not used while the policy is age-based.
-  retain: 28
+  retain: 27
   concurrency: 3
   groups:
     - v-api-db

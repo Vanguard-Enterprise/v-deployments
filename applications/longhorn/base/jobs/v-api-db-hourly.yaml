@@ -3,8 +3,9 @@
 # labels in applications/v-api/overlays/use1/database.yaml.
 #
 # A job only expires the backups it made itself, of volumes still in its group.
-# Renaming a job, or moving a volume to another group, leaves the old backups
-# behind until someone deletes them.
+# Rebuilding a database instance (which gives it a new volume), renaming a job or
+# moving a volume to another group leaves the old backups behind until someone
+# deletes them.
 apiVersion: longhorn.io/v1beta2
 kind: RecurringJob
 metadata:

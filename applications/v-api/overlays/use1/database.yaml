@@ -4,7 +4,7 @@
 # replicas to fail over to, they let drains proceed one instance at a time.
 #
 # BACKUPS: Longhorn copies the three volumes to Wasabi every hour (24 kept) and
-# every day (28 days kept), through the `v-api-db` jobs in applications/longhorn.
+# every day (27 days kept), through the `v-api-db` jobs in applications/longhorn.
 # Those are crash-consistent disk copies. There is no Postgres backup (no WAL
 # archive, no base backups), so no restore to a chosen minute. To add one, add a
 # backup block like pocket-id-db's (barman to a Wasabi bucket), its credentials

@@ -18,7 +18,8 @@
 # The API itself calls nothing outside the namespace. A new outbound call (a
 # third-party API, email through smtp-relay) needs a rule here.
 #
-# BACKUPS: none yet (see database.yaml). Turning on barman needs a toFQDNs rule
+# BACKUPS: Longhorn makes them outside this namespace (see database.yaml), so they
+# need no rule here. Turning on barman (Postgres backups) needs a toFQDNs rule
 # for the Wasabi endpoint, like pocket-id's, AND the L7 `rules: dns` block on the
 # DNS rule below, without which toFQDNs silently matches nothing.
 #

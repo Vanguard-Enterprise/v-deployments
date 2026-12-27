@@ -12,4 +12,4 @@ resources:
   - ingress.yaml
 images:
   - name: ghcr.io/vanguard-enterprise/v/api
-    newTag: sha-d725d6a6aad10abd8ac6a60fba5b4b522ce40005
+    newTag: sha-48dee8650accd112bbff259ca261a21694fd622e

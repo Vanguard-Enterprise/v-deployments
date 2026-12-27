@@ -17,7 +17,8 @@ spec:
   task: backup
   retentionPolicy: count-based
   retain: 24
-  # One per volume, so a stuck volume does not hold up the other two.
+  # One per volume, so within a run a stuck volume does not hold up the other
+  # two. A run that never ends still blocks the runs after it, for all three.
   concurrency: 3
   groups:
     - v-api-db

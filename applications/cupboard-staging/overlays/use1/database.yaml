@@ -58,7 +58,7 @@ spec:
       # the other standby keep every WAL file since then for it. Without a
       # limit they fill their WAL volumes and the whole database stops. Past
       # this limit PostgreSQL drops the slot instead. That one standby then has
-      # to be cloned again (delete its pod and PVCs), although its pod still
+      # to be cloned again (delete its PVCs, then its pod), although it still
       # shows as ready. Keep the limit about 2GB below walStorage: up to
       # max_wal_size (1GB) more is written before a checkpoint applies it.
       max_slot_wal_keep_size: 6GB

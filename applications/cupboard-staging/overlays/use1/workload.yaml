@@ -243,10 +243,11 @@ spec:
         runAsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
-      # Never both replicas on one worker, even while the others are down: the
-      # second waits for a worker to come back. Two on one worker can leave no
-      # CPU there for the cupboard-db instance that has to run on it. One
-      # drained or full worker still leaves room for a rollout.
+      # Never two pods of one revision on the same worker, even while the
+      # others are down: the second waits for a worker to come back. Two on one
+      # worker can leave no CPU there for the cupboard-db instance that has to
+      # run on it. A rollout needs two workers with room; with fewer it waits
+      # and the old pods keep serving.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname

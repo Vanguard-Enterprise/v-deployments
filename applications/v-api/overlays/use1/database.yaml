@@ -3,10 +3,13 @@
 # Unlike the single-instance clusters, the operator's default PDBs stay on: with
 # replicas to fail over to, they let drains proceed one instance at a time.
 #
-# NO BACKUPS YET. Nothing is archived (no WAL archive, no base backups) until the
-# owner sets them up. When they do, add a backup block like pocket-id-db's
-# (barman to a Wasabi bucket), its credentials ExternalSecret, and the Wasabi
-# egress rule that networkpolicy.yaml leaves room for.
+# BACKUPS: Longhorn copies the three volumes to Wasabi every hour (24 kept) and
+# every day (28 days kept), through the `v-api-db` jobs in applications/longhorn.
+# Those are crash-consistent disk copies. There is no Postgres backup (no WAL
+# archive, no base backups), so no restore to a chosen minute. To add one, add a
+# backup block like pocket-id-db's (barman to a Wasabi bucket), its credentials
+# ExternalSecret, and the Wasabi egress rule that networkpolicy.yaml leaves room
+# for.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -16,6 +19,14 @@ metadata:
     argocd.argoproj.io/sync-options: Prune=false
 spec:
   instances: 3
+  # CNPG copies these labels to the volume claims, also when it rebuilds an
+  # instance, and Longhorn copies them on to the volumes. `source` is what makes
+  # Longhorn read a claim's labels, and it then drops the volume's `default`
+  # group. CNPG does not remove a label that is deleted here.
+  inheritedMetadata:
+    labels:
+      recurring-job.longhorn.io/source: enabled
+      recurring-job-group.longhorn.io/v-api-db: enabled
   imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie
   affinity:
     enablePodAntiAffinity: true

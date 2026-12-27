@@ -1,0 +1,22 @@
+# The `v-api-db` group: backups of the v-api database's volumes, kept for less
+# than 30 days in place of the `default` jobs. The volumes join through the
+# labels in applications/v-api/overlays/use1/database.yaml.
+#
+# A job only expires the backups it made itself, of volumes still in its group.
+# Renaming a job, or moving a volume to another group, leaves the old backups
+# behind until someone deletes them.
+apiVersion: longhorn.io/v1beta2
+kind: RecurringJob
+metadata:
+  name: v-api-db-hourly
+  namespace: longhorn-system
+spec:
+  # Clear of the `default` jobs, which start on the hour and the half hour.
+  cron: "15 * * * *"
+  task: backup
+  retentionPolicy: count-based
+  retain: 24
+  # One per volume, so a stuck volume does not hold up the other two.
+  concurrency: 3
+  groups:
+    - v-api-db

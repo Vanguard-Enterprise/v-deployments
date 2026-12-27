@@ -5,3 +5,5 @@ resources:
   - backup-daily.yaml
   - backup-weekly.yaml
   - backup-monthly.yaml
+  - v-api-db-hourly.yaml
+  - v-api-db-daily.yaml

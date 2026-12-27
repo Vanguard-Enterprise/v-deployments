@@ -1,0 +1,19 @@
+# See v-api-db-hourly.yaml.
+apiVersion: longhorn.io/v1beta2
+kind: RecurringJob
+metadata:
+  name: v-api-db-daily
+  namespace: longhorn-system
+spec:
+  cron: "45 0 * * *"
+  task: backup
+  # By age, not count: a count keeps old backups longer for every run that is
+  # missed. A run deletes what is older than 27.5 days, so 28 daily backups
+  # stay, and the oldest goes at 28 days. That leaves two days for failed runs.
+  retentionPolicy: age-based
+  retainAge: 660h0m0s
+  # Not used while the policy is age-based.
+  retain: 28
+  concurrency: 3
+  groups:
+    - v-api-db

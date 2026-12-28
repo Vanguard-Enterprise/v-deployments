@@ -36,6 +36,21 @@ spec:
     initdb:
       database: vanguard
       owner: vanguard
+  postgresql:
+    parameters:
+      # A standby that is down keeps its replication slot, and the other two keep
+      # every WAL file since then for it, on the same volume as the data. This
+      # caps that. Past it, PostgreSQL marks the slot as lost and the standby has
+      # to be rebuilt, although its pod still shows as ready. Up to max_wal_size
+      # (1GB) more is written before a checkpoint applies the cap, so WAL stays
+      # near 5GB, half the volume.
+      max_slot_wal_keep_size: 4GB
+      # CNPG closes a 16MB WAL file every 5 minutes while anything is written, to
+      # keep a WAL archive current. There is no archive here. At 30 minutes, small
+      # steady writes take over 5 days to reach the cap instead of 21 hours. Not
+      # longer, because old WAL files then stay on the volume, and in its backups,
+      # for longer too. Go back to 5min when adding a WAL archive.
+      archive_timeout: 30min
   storage:
     size: 10Gi
     # One Longhorn replica per volume: Postgres already keeps three copies

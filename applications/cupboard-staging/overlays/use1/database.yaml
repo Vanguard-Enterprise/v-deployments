@@ -54,6 +54,19 @@ spec:
       max_connections: "200"
       shared_buffers: 256MB
       effective_cache_size: 768MB
+      # A standby that is down keeps its replication slot, and the primary and
+      # the other standby keep every WAL file since then for it. Without a
+      # limit they fill their WAL volumes and the whole database stops. Past
+      # this limit PostgreSQL drops the slot instead. That one standby then has
+      # to be cloned again (delete its PVCs, then its pod), although it still
+      # shows as ready. Keep the limit about 2GB below walStorage: up to
+      # max_wal_size (1GB) more is written before a checkpoint applies it.
+      max_slot_wal_keep_size: 6GB
+      # CloudNativePG closes a 16MB WAL file every 5 minutes by default, so
+      # that a WAL archive is never further behind than that. There is no
+      # archive here, and that was 4.5GB a day of nearly empty files from about
+      # 20MB of real changes. Remove this line when adding barman.
+      archive_timeout: 1h
   # One Longhorn replica per volume: PostgreSQL already keeps three copies
   # (one per instance), so a second Longhorn copy would only double the disk
   # used. WAL has its own volume so a WAL backlog cannot fill the data volume.
@@ -64,8 +77,9 @@ spec:
   storage:
     size: 10Gi
     storageClass: longhorn-single
+  # Volumes cannot shrink again, here or in Longhorn.
   walStorage:
-    size: 5Gi
+    size: 8Gi
     storageClass: longhorn-single
   resources:
     requests:

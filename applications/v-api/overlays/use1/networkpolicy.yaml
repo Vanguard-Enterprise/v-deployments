@@ -9,19 +9,30 @@
 #
 # WHAT THIS ALLOWS
 #   Ingress: the node (kubelet probes on the API, CNPG instance-manager checks);
-#     Traefik on :8080; the cnpg-operator; alloy-metrics for the PodMonitor scrape
-#     (:9187); and intra-namespace (v-api -> v-api-db on :5432, and streaming
-#     replication between the three instances).
+#     Traefik on :8080; the internal Traefik and Pocket ID on :8081, the private
+#     side; the cnpg-operator; alloy-metrics for the PodMonitor scrape (:9187); and
+#     intra-namespace (v-api -> v-api-db on :5432, and streaming replication between
+#     the three instances).
 #   Egress: cluster DNS; the kube-apiserver (the CNPG instance manager watches its
-#     Cluster and writes status); and intra-namespace.
+#     Cluster and writes status); intra-namespace; and id.vngenterprise.com, where
+#     the API finishes staff sign-ins and gets Pocket ID's signing keys.
 #
-# The API itself calls nothing outside the namespace. A new outbound call (a
+# The API calls nothing else outside the namespace. A new outbound call (a
 # third-party API, email through smtp-relay) needs a rule here.
+#
+# PORT 8081 is never opened to the external Traefik. The node, the cnpg-operator
+# and this namespace's own pods reach every port, 8081 too. That gets them
+# nothing: each route there wants a staff session, the SCIM token or a logout
+# token signed by Pocket ID.
+#
+# FQDN FOOTGUN: toFQDNs only works if Cilium can SEE the DNS answers, so the DNS
+# rule carries an L7 `rules: dns: matchPattern: "*"` block that sends this
+# namespace's lookups through the Cilium DNS proxy. Deleting that block does not
+# break DNS, it silently breaks every toFQDNs rule underneath it.
 #
 # BACKUPS: Longhorn makes them outside this namespace (see database.yaml), so they
 # need no rule here. Turning on barman (Postgres backups) needs a toFQDNs rule
-# for the Wasabi endpoint, like pocket-id's, AND the L7 `rules: dns` block on the
-# DNS rule below, without which toFQDNs silently matches nothing.
+# for the Wasabi endpoint, like pocket-id's.
 #
 # TALOS NOTE: the apiserver runs hostNetwork on the control planes. If Hubble shows
 # apiserver drops, add `remote-node` to the kube-apiserver rule, nothing wider.
@@ -50,6 +61,26 @@ spec:
         - ports:
             - port: "8080"
               protocol: TCP
+    # The /api/ route on admin.vngenterprise.com. By instance, because the name
+    # label is the same on both Traefiks and the external one must stay out.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: traefik
+            app.kubernetes.io/instance: traefik-internal-traefik
+      toPorts:
+        - ports:
+            - port: "8081"
+              protocol: TCP
+    # Pocket ID pushes the staff list (/scim/v2) and signs people out
+    # (/oidc/backchannel-logout). Its database pod does not match.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: pocket-id
+            app: pocket-id
+      toPorts:
+        - ports:
+            - port: "8081"
+              protocol: TCP
     # The CNPG operator manages the instances. Port-unconstrained: its ports are an
     # operator implementation detail, not a contract.
     - fromEndpoints:
@@ -68,7 +99,7 @@ spec:
             - port: "9187"
               protocol: TCP
   egress:
-    # Cluster DNS.
+    # Cluster DNS, WITH the L7 dns visibility rule that the toFQDNs rule needs.
     - toEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: kube-system
@@ -77,6 +108,9 @@ spec:
         - ports:
             - port: "53"
               protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
     # CNPG instance manager -> apiserver. 443 is the kubernetes.default ClusterIP
     # port, 6443 the real port kube-proxy DNATs to.
     - toEntities:
@@ -91,4 +125,11 @@ spec:
     - toEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: v-api
+    # Pocket ID, for staff sign-in. The name resolves to Cloudflare from pods.
+    - toFQDNs:
+        - matchName: "id.vngenterprise.com"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
     # Room for the barman WAL archive and base backups to Wasabi (see the header).

@@ -7,6 +7,7 @@ resources:
   - database.yaml
   - podmonitor.yaml
   - external-secret-github-pull.yaml
+  - external-secret.yaml
   - workload.yaml
   - middleware.yaml
   - ingress.yaml

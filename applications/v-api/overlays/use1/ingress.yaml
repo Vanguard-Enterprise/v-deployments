@@ -20,3 +20,28 @@ spec:
     store:
       name: default
       namespace: traefik
+---
+# The admin dashboard's API, on the dashboard's own address. Internal only, like
+# the dashboard (applications/v-admin/overlays/use1/ingress.yaml). Traefik prefers
+# this rule over the dashboard's because it is longer.
+#
+# Only /api/ is routed. The private port also has /scim/ and /oidc/, which Pocket
+# ID calls inside the cluster. Never add a route for those.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: v-api-staff
+  annotations:
+    kubernetes.io/ingress.class: traefik-internal
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: Host(`admin.vngenterprise.com`) && PathPrefix(`/api/`)
+      kind: Rule
+      services:
+        - name: v-api
+          port: 8081
+  tls:
+    store:
+      name: default
+      namespace: traefik

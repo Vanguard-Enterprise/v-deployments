@@ -22,7 +22,6 @@ runbooks in `docs/`, Talos patches, OpenBao bootstrap and workstation scripts in
 | argocd-metrics | ![argocd-metrics](https://argocd.vngenterprise.com/api/badge?name=argocd-metrics) |
 | ashlynn | ![ashlynn](https://argocd.vngenterprise.com/api/badge?name=ashlynn) |
 | cert-manager | ![cert-manager](https://argocd.vngenterprise.com/api/badge?name=cert-manager) |
-| cliproxy | ![cliproxy](https://argocd.vngenterprise.com/api/badge?name=cliproxy) |
 | cloudflare-ddns | ![cloudflare-ddns](https://argocd.vngenterprise.com/api/badge?name=cloudflare-ddns) |
 | cloudnative-postgres-operator | ![cloudnative-postgres-operator](https://argocd.vngenterprise.com/api/badge?name=cloudnative-postgres-operator) |
 | cluster-rbac | ![cluster-rbac](https://argocd.vngenterprise.com/api/badge?name=cluster-rbac) |

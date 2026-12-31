@@ -13,7 +13,8 @@
 #     :1411; and intra-namespace (pocket-id -> pocket-id-db on :5432).
 #   Egress: cluster DNS; the kube-apiserver (the CNPG instance manager watches its
 #     Cluster and writes status); intra-namespace; Wasabi us-east-2 for the barman
-#     WAL archive and base backups; and a few named Pocket ID outbound hosts (below).
+#     WAL archive and base backups; v-api's private port; and a few named Pocket ID
+#     outbound hosts (below).
 #
 # EVERY APP CLIENT GOES THROUGH TRAEFIK: Grafana, Argo CD, OpenBao, NetBird and the
 # kube-apiserver all fetch discovery/JWKS from https://id.vngenterprise.com, which
@@ -31,14 +32,18 @@
 # EMAIL goes only to the in-cluster smtp-relay (smtp-relay.vngenterprise.com, which
 # CoreDNS rewrites to the relay Service) on 587, never to the internet.
 #
-# Everything else is denied on purpose: no LDAP, SCIM, GeoLite, back-channel
-# logout, client metadata documents, audit log stream or FIDO attestation metadata
-# (mds.fidoalliance.org, only with Authenticator verification on) are configured
-# today. The MCP server's docs search (pocket-id.org) has no setting and is
-# always denied, so it answers 502 if an MCP client tries it. Turning one on
-# needs a rule here, and so does "logo from URL" for any host but jsDelivr. Keeping
-# the identity provider off the rest of the internet and the LAN closes off SSRF
-# through those URL-taking admin features.
+# SCIM AND BACK-CHANNEL LOGOUT go only to v-api on :8081, inside the cluster: the
+# staff list, and signing someone out of the admin dashboard when they lose access.
+# Another client that wants either needs its own rule here.
+#
+# Everything else is denied on purpose: no LDAP, GeoLite, client metadata
+# documents, audit log stream or FIDO attestation metadata (mds.fidoalliance.org,
+# only with Authenticator verification on) are configured today. The MCP server's
+# docs search (pocket-id.org) has no setting and is always denied, so it answers
+# 502 if an MCP client tries it. Turning one on needs a rule here, and so does
+# "logo from URL" for any host but jsDelivr. Keeping the identity provider off the
+# rest of the internet and the LAN closes off SSRF through those URL-taking admin
+# features.
 #
 # FQDN FOOTGUN: toFQDNs only works if Cilium can SEE the DNS answers, so the DNS
 # rule carries an L7 `rules: dns: matchPattern: "*"` block that sends this
@@ -132,6 +137,15 @@ spec:
       toPorts:
         - ports:
             - port: "587"
+              protocol: TCP
+    # The admin dashboard's staff list and sign-outs (see the header).
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: v-api
+            app.kubernetes.io/name: v-api
+      toPorts:
+        - ports:
+            - port: "8081"
               protocol: TCP
     # Pocket ID's version check, icon library, passkey names and the
     # major-version upgrade tool (see the header).

@@ -1,4 +1,6 @@
-# The public API at api.vngenterprise.com (Rust). Same rollout shape as
+# The API (Rust). Port 8080 is the public side, api.vngenterprise.com. Port 8081 is
+# the private side, for the admin dashboard and Pocket ID, and has its own routes:
+# a path of one side is a 404 on the other. Same rollout shape as
 # v-frontend: a new pod must be ready for minReadySeconds before an old one
 # stops, and each old pod sleeps in preStop so Traefik removes it from its
 # endpoints before the server exits.
@@ -52,6 +54,8 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+            - name: private
+              containerPort: 8081
           env:
             # Written by CNPG for the v-api-db owner (database.yaml).
             - name: DATABASE_URL
@@ -61,6 +65,44 @@ spec:
                   key: uri
             - name: RUST_LOG
               value: info
+            # Staff sign-in through Pocket ID, and the staff list it pushes. The
+            # IDs are not secret. STAFF_ROLE_GROUPS is what makes someone an Admin:
+            # the ID of the Pocket ID group v_admin_admins.
+            - name: STAFF_OIDC_ISSUER
+              value: https://id.vngenterprise.com
+            - name: STAFF_OIDC_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: v-api
+                  key: STAFF_OIDC_CLIENT_ID
+                  optional: true
+            - name: STAFF_ROLE_GROUPS
+              valueFrom:
+                secretKeyRef:
+                  name: v-api
+                  key: STAFF_ROLE_GROUPS
+                  optional: true
+            # Optional, so that a lost secret never keeps the public API from
+            # starting. Staff sign-in and the staff list then answer 503, and the
+            # log names what is missing.
+            - name: STAFF_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: v-api
+                  key: STAFF_OIDC_CLIENT_SECRET
+                  optional: true
+            - name: SCIM_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: v-api
+                  key: SCIM_TOKEN
+                  optional: true
+            - name: RATE_LIMIT_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: v-api
+                  key: RATE_LIMIT_KEY
+                  optional: true
           livenessProbe:
             httpGet:
               path: /healthz
@@ -107,6 +149,10 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+    # By name, so a pod from before this port existed never gets its traffic.
+    - name: private
+      port: 8081
+      targetPort: private
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget
